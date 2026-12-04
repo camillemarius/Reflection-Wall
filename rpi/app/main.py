@@ -2,6 +2,7 @@
 # Start: "python -m app.main --pc" am PC, "python -m app.main" an der Wand.
 import argparse
 import logging
+import os
 import threading
 import time
 
@@ -50,10 +51,11 @@ SERVE_POLL_S = 1.0        # Takt des Wartens auf das Prozessende (Ctrl+C bricht 
 CONFIG_DIR = DEFAULT_CONFIG_DIR  # Themen und .thema_zuletzt fuer das Zitat der Nacht
 GROQ_HOST = "api.groq.com"       # dorthin fragt write_to_ai
 NET_WAIT_S = 45                  # 4A: so lange wartet das Zitat der Nacht aufs Netz
-# Lokal (Ollama): GET hat beim ESP 900 s. Nach LOCAL_DRAFTS_S beginnt kein Entwurf mehr, nach
-# LOCAL_LIMIT_S bricht auch eine laufende Frage ab; die Antwort geht sicher vor der Frist raus.
-LOCAL_DRAFTS_S = 600.0
-LOCAL_LIMIT_S = 840.0
+# Lokal (Ollama): so lange wartet der ESP auf GET. Die Firmware vor #13 wartet 120 s, die neue
+# 900 s; erst wenn sie geflasht ist, ZITAT_FRIST_S=900 in .env setzen.
+GET_WAIT_S = 120.0
+GET_RESERVE_S = 12.0   # Antwort und Leitung: so lange vorher bricht auch eine laufende Frage ab
+DRAFTS_SHARE = 0.7     # nach diesem Teil der Zeit beginnt kein Entwurf mehr
 
 
 class RadarPcPlaceholder:
@@ -200,17 +202,26 @@ def _night_quote(yesterday):
     return _night_quote_groq(yesterday)
 
 
+def _local_limit_s() -> float:
+    try:
+        wait_s = float(os.getenv("ZITAT_FRIST_S") or GET_WAIT_S)
+    except ValueError:
+        wait_s = GET_WAIT_S
+    return max(GET_WAIT_S, min(wait_s, 900.0)) - GET_RESERVE_S
+
+
 def _night_quote_local(yesterday):
     start = time.monotonic()
+    limit_s = _local_limit_s()
     if not localAPI.wait_until_ready(NET_WAIT_S):
         return ("ERROR", "KI")
 
     def ask(messages):
-        left = LOCAL_LIMIT_S - (time.monotonic() - start)
+        left = limit_s - (time.monotonic() - start)
         return localAPI.write_to_ai(messages, timeout_s=left)
 
     return make_night_quote(yesterday, ask, CONFIG_DIR, drafts=DRAFTS, max_asks=MAX_DRAFT_ASKS,
-                            time_left=lambda: time.monotonic() - start < LOCAL_DRAFTS_S)
+                            time_left=lambda: time.monotonic() - start < limit_s * DRAFTS_SHARE)
 
 
 def _night_quote_groq(yesterday):

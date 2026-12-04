@@ -709,10 +709,12 @@ class MainTest(unittest.TestCase):
         wall.ai.assert_not_called()
 
     def test_ai_time_ends_within_the_get_deadline(self):
-        deadline = deadline_ms("GET") / 1000.0
+        # Ohne Eintrag gilt die alte Firmware (120 s); mehr als die neue wartet kein ESP
         self.assertEqual(app_main.NET_WAIT_S, 45)
-        self.assertLess(app_main.LOCAL_DRAFTS_S, app_main.LOCAL_LIMIT_S)
-        self.assertLessEqual(app_main.LOCAL_LIMIT_S, deadline - 30)
+        for value, limit in (("", 108), ("900", 888), ("5000", 888), ("10", 108), ("x", 108)):
+            with mock.patch.dict("os.environ", {"ZITAT_FRIST_S": value}):
+                self.assertEqual(app_main._local_limit_s(), limit, value)
+        self.assertEqual(deadline_ms("GET"), 900000)
 
     def test_local_night_needs_no_network(self):
         # Voreinstellung (ZITAT_KI fehlt): Ollama, weder Netz noch Groq

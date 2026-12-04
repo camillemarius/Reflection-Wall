@@ -77,7 +77,7 @@ Jede Nacht schaltet der ESP den Pi ein (`SESSION|NACHT`) und schickt `GET|QUOTE|
 - `clean_quote` ersetzt Umlaute, entfernt unerlaubte Zeichen und macht aus Leerraum ein Leerzeichen.
 - `quote_fits` prüft: 1 bis 96 erlaubte Zeichen, und der Text passt in die vier Zeilen der Wand.
 - Mit Groq: Passt eine Antwort nicht, fragt der Pi noch einmal. Er nimmt höchstens 3 Antworten.
-- Lokal: Der Pi sammelt bis zu 6 Entwürfe (höchstens 10 Fragen, 10 Minuten), und das Modell wählt den besten.
+- Lokal: Der Pi sammelt bis zu 6 Entwürfe (höchstens 10 Fragen), soweit die Zeit reicht, und das Modell wählt den besten.
 - `app/config/.gedanken_zuletzt` merkt sich die letzten 10 Gedanken, damit sich keiner wiederholt. Ein neues Thema beginnt neu.
 
 `app/config/.thema_zuletzt` merkt sich das Thema der letzten gelungenen Nacht. Ist das Thema heute ein anderes, vergisst die KI den Gedanken von gestern und beginnt neu. Die Datei wird nur nach einem gelungenen Zitat geschrieben. Scheitert das Schreiben, etwa auf einer nur lesbaren SD-Karte, steht das im Log, und das Zitat gilt trotzdem.
@@ -104,7 +104,7 @@ Rechnen mit Ollama ist am Pi der Wand geprüft, die Anzeige an der Wand noch nic
 
 Fällt Ollama aus, springt Groq nicht ein. Einrichten: `tests/chatbot_lokal/installation.txt`.
 
-Der ESP wartet auf `GET|QUOTE` bis 900 s statt 120 s. **Der ESP braucht darum die neue Firmware, bevor der Pi nachts lokal rechnet.** Bis dahin `ZITAT_KI=groq` setzen.
+Nachts antwortet der Pi innert 120 s, so lange wartet der ESP mit der bisherigen Firmware. Kalt gestartet reicht das für einen Entwurf (gemessen am 2026-12-04: 82–85 s). Mit der Firmware aus #13 wartet der ESP 900 s; ist sie geflasht, `ZITAT_FRIST_S=900` in `.env` setzen, dann rechnet der Pi mehrere Entwürfe und wählt aus.
 
 ## Verbindung zum ESP (`app/link`)
 
