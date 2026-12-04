@@ -10,7 +10,7 @@ Am PC: `python -m app.main --pc`. Die Anzeige erscheint als Text im Terminal. Di
 
 An der Wand: `python -m app.main`. Das Programm öffnet die Anzeigen über I²C und die Verbindung zum ESP. Im Betrieb startet es als Dienst, siehe Abschnitt Dienst einrichten. Der Handschlag mit dem ESP ist umgesetzt, aber ungeprüft bis zur Abnahme.
 
-Die Zugangsdaten (`GROQ_API_KEY`, Datenbank, `AUTO_AUS_MINUTEN`) liest das Programm beim Start aus der Datei `.env`. Chat, Quiz und Reflection brauchen den Groq-Schlüssel. Die Datenbank braucht nur das Quiz.
+Die Zugangsdaten (`GROQ_API_KEY`, Datenbank, `AUTO_AUS_MINUTEN`) liest das Programm beim Start aus der Datei `.env`. Chat und Quiz brauchen den Groq-Schlüssel. Das Zitat der Nacht und REFLECTION rechnen auf dem Pi, siehe Abschnitt KI auf dem Pi. Die Datenbank braucht nur das Quiz.
 
 ## Tasten
 
@@ -28,12 +28,12 @@ Im PC-Modus stehen die Ziffern 6, 5 und 4 für diese Tasten.
 |---|---|---|
 | CHAT | Sprachassistent: BT5 startet und beendet die Aufnahme (nach 60 s endet sie von selbst), Spracherkennung, Groq-LLM, Anzeige und Sprachausgabe. Die Antwort bleibt stehen, bis BT5 wieder `BT5 UND SPRECHEN` zeigt. | `applications/chat_app.py` |
 | QUIZ | Quiz mit KI-generierten Fragen | `applications/quiz_app.py` |
-| REFLECTION | Ein Gedanke zum Thema aus `thema_hand.txt`. BT5 holt den nächsten, er baut auf dem vorigen auf. Nichts wird gespeichert. | `applications/reflection_app.py` |
+| REFLECTION | Ein Gedanke zum Thema aus `thema_hand.txt`. BT5 holt den nächsten, er baut auf dem vorigen auf. Beim Rechnen zählt die Wand Sekunden und Tokens, BT4 bricht ab. Nichts wird gespeichert. | `applications/reflection_app.py` |
 | RADAR | Radar-Anzeige mit dem HLK LD2410S, nur an der Wand | `applications/radar_app.py` |
 | STRICHMAENNCHEN | Strichmännchen-Animation | `applications/stickman_app.py` |
 | EINSTELLUNGEN | THEMA AENDERN und RADAR EINRICHTEN (kommt später) | `applications/settings_apps.py` |
 
-Beim ersten Eintritt in CHAT lädt das Programm das Modell für die Spracherkennung. Dabei zeigt die Wand `MIKROFON WIRD VORBEREITET`. Danach bleibt das Modell geladen.
+Beim ersten Eintritt in CHAT lädt das Programm das Modell für die Spracherkennung. Dabei zeigt die Wand `MIKROFON WIRD VORBEREITET`. Danach bleibt das Modell geladen, bis REFLECTION das RAM für das grosse Modell braucht.
 
 RADAR funktioniert mit der ESP-Firmware dieses Stands. Der ESP versteht `MODE|RADAR` und `MODE|NORMAL`. Der Pi schaltet die Leitung um und wieder zurück (`app/link/radar_switch.py`). Das ist ungeprüft bis zur Abnahme am Gerät. Nach 55 min endet das Radar, siehe Ablauf mit dem ESP.
 
@@ -63,7 +63,7 @@ Die Webseite läuft auf Port 80. Dafür setzt die systemd-Unit `AmbientCapabilit
 |---|---|
 | `display/` | `wall_display.py` (Wandanzeige, alle 12 Module), `cells.py` (Text zu Segmentmustern), `text_layout.py` (Umbruch wie beim ESP), `terminal_display.py` (Anzeige im PC-Modus), Graphen, dazu der alte HT16K33-Treiber mit DisplayGrid |
 | `uart/` | UART zum Radar LD2410S und Umschaltung per GPIO23 (HIGH = Radar, LOW = ESP); die Verbindung zum ESP liegt in `app/link/` |
-| `chatbot/` | Groq-API |
+| `chatbot/` | Groq-API (`groqAPI.py`), Ollama auf dem Pi (`localAPI.py`), Wahl zwischen beiden (`quote_ai.py`) |
 | `speechRecognition/` | faster-whisper (lokal) bzw. Groq-Spracherkennung |
 | `speech/` | Sprachausgabe |
 | `database/` | MariaDB/MySQL für das Quiz (die Tabelle `reflections` liest REFLECTION nicht mehr) |
@@ -76,7 +76,9 @@ Jede Nacht schaltet der ESP den Pi ein (`SESSION|NACHT`) und schickt `GET|QUOTE|
 
 - `clean_quote` ersetzt Umlaute, entfernt unerlaubte Zeichen und macht aus Leerraum ein Leerzeichen.
 - `quote_fits` prüft: 1 bis 96 erlaubte Zeichen, und der Text passt in die vier Zeilen der Wand.
-- Passt eine Antwort nicht, fragt der Pi noch einmal. Er nimmt höchstens 3 Antworten.
+- Mit Groq: Passt eine Antwort nicht, fragt der Pi noch einmal. Er nimmt höchstens 3 Antworten.
+- Lokal: Der Pi sammelt bis zu 6 Entwürfe (höchstens 10 Fragen, 10 Minuten), und das Modell wählt den besten.
+- `app/config/.gedanken_zuletzt` merkt sich die letzten 10 Gedanken, damit sich keiner wiederholt. Ein neues Thema beginnt neu.
 
 `app/config/.thema_zuletzt` merkt sich das Thema der letzten gelungenen Nacht. Ist das Thema heute ein anderes, vergisst die KI den Gedanken von gestern und beginnt neu. Die Datei wird nur nach einem gelungenen Zitat geschrieben. Scheitert das Schreiben, etwa auf einer nur lesbaren SD-Karte, steht das im Log, und das Zitat gilt trotzdem.
 
@@ -85,11 +87,24 @@ Der Pi antwortet mit einer dieser Zeilen:
 | Antwort | Bedeutung |
 |---|---|
 | `QUOTE\|<Text>` | das Zitat |
-| `ERROR\|ZU_LANG` | alle 3 Antworten waren zu lang oder unbrauchbar |
+| `ERROR\|ZU_LANG` | alle Antworten waren zu lang oder unbrauchbar |
 | `ERROR\|KI` | Fehler der KI (auch „Leere Antwort“), kein Rechner für das Zitat angeschlossen, oder die Rechnung warf eine Ausnahme |
 | `ERROR\|BAD_GET` | `GET` ohne `QUOTE\|` in den Daten |
 
 Das Zitat rechnet ein eigener Thread (`app/ui/link_dispatch.py`). Tasten beantwortet der Pi währenddessen weiter. Zählen darf nur das neueste `GET`. Jede Taste setzt den ESP zurück; ein offenes `GET` sendet er danach noch einmal, mit neuer Nummer. Rechnet der Thread noch, geht seine Antwort an dieses neue `GET`. Ist er schon fertig und ging seine Antwort nicht mehr raus, bekommt es dasselbe Zitat ohne zweite KI-Runde. Gemerkt bleibt nur ein Zitat, kein `ERROR`, und nur, bis es zugestellt ist, höchstens bis zum Ende der Sitzung. In einer Sitzung `NACHT` schreibt der Pi die Anzeige nie und beendet die Sitzung nie selbst. Sie endet mit dem `SHUTDOWN` des ESP.
+
+## KI auf dem Pi
+
+Ungeprüft am Gerät. `ZITAT_KI` in `.env` gilt für das Zitat der Nacht und REFLECTION:
+
+| Wert | KI |
+|---|---|
+| `lokal` (auch wenn der Eintrag fehlt) | Ollama auf dem Pi, ohne Internet. `ZITAT_MODELL` wählt das Modell, sonst gilt `gemma3:4b`. |
+| `groq` | Groq |
+
+Fällt Ollama aus, springt Groq nicht ein. Einrichten: `tests/chatbot_lokal/installation.txt`.
+
+Der ESP wartet auf `GET|QUOTE` bis 900 s statt 120 s. **Der ESP braucht darum die neue Firmware, bevor der Pi nachts lokal rechnet.** Bis dahin `ZITAT_KI=groq` setzen.
 
 ## Verbindung zum ESP (`app/link`)
 
@@ -200,6 +215,8 @@ In `rpi/app/.env` (nicht im Repository):
 
 ```
 GROQ_API_KEY=...
+ZITAT_KI=lokal
+ZITAT_MODELL=gemma3:4b
 DB_HOST=localhost
 DB_USER=...
 DB_PASSWORD=...

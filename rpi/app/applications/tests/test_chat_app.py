@@ -1,6 +1,7 @@
 import threading
 import time
 import unittest
+from unittest import mock
 
 from app.applications import chat_app
 from app.applications.chat_app import ChatApp
@@ -175,6 +176,27 @@ class ChatAppTest(unittest.TestCase):
         self.assertEqual(run(app, ctx), "back")
         self.assertTrue(any("KEIN MIKROFON" in t for t in display.texts()))
         self.assertEqual(rec.events, [])
+
+    def test_release_frees_the_recorder_and_the_next_entry_loads_again(self):
+        recorders = [mock.Mock(mic_available=False), mock.Mock(mic_available=False)]
+        free_ram = mock.Mock()
+        app = ChatApp(recorder_factory=mock.Mock(side_effect=list(recorders)), free_ram=free_ram)
+        app.release()  # noch nichts geladen
+        for expected in recorders:
+            app._load_recorder()
+            self.assertIs(app._recorder, expected)
+            app.release()
+            expected.close.assert_called_once_with()
+            self.assertIsNone(app._recorder)
+        free_ram.assert_not_called()  # nur beim Eintritt
+
+    def test_entry_frees_the_ram_of_the_big_model_first(self):
+        order = []
+        display = FakeDisplay()
+        app = ChatApp(recorder_factory=lambda: order.append("whisper") or FakeRecorder(mic=False),
+                      free_ram=lambda: order.append("entladen"))
+        run(app, context(display, [("KEIN MIKROFON", 4)]))
+        self.assertEqual(order, ["entladen", "whisper"])
 
     def test_recorder_created_only_on_run(self):
         app, ctx, _, _, _, made = make([(READY, 4)])

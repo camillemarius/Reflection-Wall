@@ -34,12 +34,13 @@ class ChatApp:
 
     def __init__(self, recorder_factory=_default_recorder, ask=None, speaker=None,
                  clock: Callable[[], float] = time.monotonic,
-                 stop_wait_s: float = STOP_WAIT_S) -> None:
+                 stop_wait_s: float = STOP_WAIT_S, free_ram=None) -> None:
         self._recorder_factory = recorder_factory
         self._ask = ask
         self._speaker = speaker
         self._clock = clock
         self._stop_wait_s = stop_wait_s
+        self._free_ram = free_ram  # entlaedt das grosse Modell von REFLECTION
         # Der Recorder (Whisper-Modell) entsteht einmal und dient allen Runden und Eintritten.
         self._recorder = None
         self._load_lock = threading.Lock()
@@ -68,7 +69,20 @@ class ChatApp:
         while ctx.wait_button() != button:
             pass
 
+    def release(self) -> None:
+        """Gibt Whisper frei (REFLECTION braucht das RAM); der naechste Eintritt laedt neu."""
+        thread = self._stop_thread
+        if thread is not None:
+            thread.join(self._stop_wait_s)  # eine verworfene Aufnahme rechnet vielleicht noch
+        with self._load_lock:
+            recorder, self._recorder = self._recorder, None
+        if recorder is not None:
+            recorder.close()
+
     def run(self, ctx) -> None:
+        if self._free_ram is not None:
+            ctx.display.show_lines(PREPARING)
+            ctx.run_blocking(self._free_ram)
         recorder = self._get_recorder(ctx)
         if not recorder.mic_available:
             ctx.display.show_lines(["KEIN MIKROFON", "BT4 ZURUECK"])

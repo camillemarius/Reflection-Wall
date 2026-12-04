@@ -14,7 +14,7 @@ from app import topics
 from app.applications import settings_apps
 from app.applications.radar_setup_app import RadarSetupApp
 from app.driver.display.wall_display import WallDisplay
-from app.link.codec import Message, decode, encode, role_of
+from app.link.codec import Message, deadline_ms, decode, encode, role_of
 from app.link.pi_link import LinkBusy
 from app.link.tests.fakes import FakePort
 from app.ui.activity import Activity
@@ -234,6 +234,7 @@ class WallRun:
         groq_api = types.SimpleNamespace(write_to_ai=self.ai)
         self._stack.enter_context(mock.patch.dict(
             sys.modules, {"smbus2": smbus2, "app.driver.chatbot.groqAPI": groq_api}))
+        self._stack.enter_context(mock.patch.dict("os.environ", {"ZITAT_KI": "groq"}))
         self.config_dir = self._stack.enter_context(tempfile.TemporaryDirectory())
         self.patch("CONFIG_DIR", self.config_dir)  # .thema_zuletzt nie in app/config
         self.patch("load_dotenv")
@@ -707,10 +708,36 @@ class MainTest(unittest.TestCase):
         wall.net.assert_called_once_with("api.groq.com", 443, app_main.NET_WAIT_S)
         wall.ai.assert_not_called()
 
-    def test_network_wait_leaves_the_ai_time_within_the_get_deadline(self):
-        # GET hat beim ESP 120 s (LinkCodec.h); nach dem Warten bleibt der KI mehr als die Haelfte
+    def test_ai_time_ends_within_the_get_deadline(self):
+        deadline = deadline_ms("GET") / 1000.0
         self.assertEqual(app_main.NET_WAIT_S, 45)
-        self.assertLess(app_main.NET_WAIT_S, 120 / 2)
+        self.assertLess(app_main.LOCAL_DRAFTS_S, app_main.LOCAL_LIMIT_S)
+        self.assertLessEqual(app_main.LOCAL_LIMIT_S, deadline - 30)
+
+    def test_local_night_needs_no_network(self):
+        # Voreinstellung (ZITAT_KI fehlt): Ollama, weder Netz noch Groq
+        wall = WallRun(self)
+        ai = wall.patch("localAPI")
+        ai.wait_until_ready.return_value = True
+        ai.write_to_ai.side_effect = ["Entwurf %d" % n for n in range(6)] + ["3"]
+        with mock.patch.dict("os.environ", {"ZITAT_KI": ""}):
+            self.assertTrue(wall.start())
+            wall.put("SESSION", "NACHT")
+            wall.put("GET", "QUOTE|")
+            self.assertTrue(wait_for(lambda: wall.replies("GET") == ["QUOTE"]))
+        self.assertEqual(topics.read_thoughts(wall.config_dir), ["Entwurf 2"])
+        wall.net.assert_not_called()
+        wall.ai.assert_not_called()
+
+    def test_local_night_without_ollama_never_falls_back_to_groq(self):
+        wall = WallRun(self)
+        wall.patch("localAPI").wait_until_ready.return_value = False
+        with mock.patch.dict("os.environ", {"ZITAT_KI": "lokal"}):
+            self.assertTrue(wall.start())
+            wall.put("SESSION", "NACHT")
+            wall.put("GET", "QUOTE|")
+            self.assertTrue(wait_for(lambda: wall.replies("GET") == ["ERROR"]))
+        wall.ai.assert_not_called()
 
     def _night_until_hand(self, wall, asked):
         """NACHT, dann GET; der Arbeits-Thread rechnet. BT2 setzt den ESP zurueck, das GET

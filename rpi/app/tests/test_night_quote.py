@@ -23,8 +23,7 @@ class QuoteVectorTest(unittest.TestCase):
                 self.assertEqual(night_quote.clean_quote(v["raw"]), v["cleaned"])
 
 
-SYSTEM = ("Entwickle daraus den nächsten Gedanken. Höchstens 96 Zeichen, auf keinen Fall länger. "
-          "Nur Buchstaben, Ziffern, Leerzeichen und Punkt, keine Umlaute.")
+SYSTEM = night_quote.SYSTEM_PROMPT
 GOOD = "Mut ist leise"
 TOO_LONG = "x" * 97
 
@@ -144,6 +143,52 @@ class MakeNightQuoteTest(unittest.TestCase):
         night_quote.make_night_quote("", ask, self.dir)
         self.assertEqual(ask.calls[0][1]["content"], "Thema: " + topics.DEFAULT_TOPIC)
         self.assertEqual(topics.read_last_daily(self.dir), topics.DEFAULT_TOPIC)
+
+    def test_examples_fit_the_wall(self):
+        for example in night_quote.EXAMPLES:
+            self.assertTrue(night_quote.quote_fits(example), example)
+            self.assertIn(example, SYSTEM)
+
+    def test_earlier_thoughts_are_remembered_and_dropped_with_a_new_topic(self):
+        self.write("thema.txt", "Mut")
+        for quote in ("Eins", "Zwei"):
+            night_quote.make_night_quote("", FakeAsk(quote), self.dir)
+        self.assertEqual(topics.read_thoughts(self.dir), ["Eins", "Zwei"])
+        ask = FakeAsk("Drei")
+        night_quote.make_night_quote("Zwei", ask, self.dir)
+        self.assertEqual(ask.calls[0][1]["content"].count("Zwei"), 1)  # gestern steht nur einmal
+        self.assertIn("- Eins", ask.calls[0][1]["content"])
+        self.write("thema.txt", "Angst")
+        ask = FakeAsk("Vier")
+        night_quote.make_night_quote("Drei", ask, self.dir)
+        self.assertEqual(ask.calls[0][1]["content"], "Thema: Angst")
+        self.assertEqual(topics.read_thoughts(self.dir), ["Vier"])
+
+    def test_only_the_last_thoughts_stay(self):
+        topics.save_thoughts(self.dir, [str(n) for n in range(30)])
+        self.assertEqual(topics.read_thoughts(self.dir),
+                         [str(n) for n in range(30 - topics.MAX_THOUGHTS, 30)])
+
+    def drafts(self, *answers, **kwargs):
+        ask = FakeAsk(*answers)
+        return night_quote.make_night_quote("", ask, self.dir, drafts=3, max_asks=5, **kwargs), ask
+
+    def test_model_chooses_among_different_drafts(self):
+        result, ask = self.drafts("Eins", "Eins", TOO_LONG, "Zwei", "Drei", "Nummer 2.")
+        self.assertEqual(result, ("QUOTE", "Zwei"))
+        self.assertIn("2: Zwei", ask.calls[-1][1]["content"])
+
+    def test_useless_choice_takes_the_first_draft(self):
+        for choice in ("keiner", "9", "Fehler: x", RuntimeError("weg")):
+            with self.subTest(choice=choice):
+                result, _ = self.drafts("Eins", "Zwei", "Drei", choice)
+                self.assertEqual(result, ("QUOTE", "Eins"))
+
+    def test_error_or_time_keeps_the_drafts_so_far(self):
+        result, _ = self.drafts("Eins", "Fehler: Keine Antwort")
+        self.assertEqual(result, ("QUOTE", "Eins"))
+        result, ask = self.drafts("Eins", time_left=lambda: False)
+        self.assertEqual((result, len(ask.calls)), (("QUOTE", "Eins"), 1))
 
 
 if __name__ == "__main__":

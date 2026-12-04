@@ -1,0 +1,10 @@
+KI auf dem Pi (Ollama) fuer das Zitat der Nacht und REFLECTION. Noch nicht am Geraet gelaufen.
+
+free -h                                         # 4 GB: gemma3:4b, 8 GB: llama3.1:8b oder qwen3:8b
+curl -fsSL https://ollama.com/install.sh | sh   # richtet auch den Dienst ollama ein
+ollama pull gemma3:4b                           # etwa 3 GB
+ollama run gemma3:4b --verbose "Ein Gedanke zum Thema Mut, ein Satz"   # zeigt Lade- und Rechenzeit
+
+In rpi/app/.env (fehlt beides: lokal und gemma3:4b):
+ZITAT_KI=lokal
+ZITAT_MODELL=gemma3:4b

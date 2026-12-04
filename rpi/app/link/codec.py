@@ -166,7 +166,7 @@ def role_of(command: str) -> str:
 
 def deadline_ms(command: str) -> int:
     if command == "GET":
-        return 120000
+        return 900000
     if command == "SHUTDOWN":
         return 60000
     return 3000

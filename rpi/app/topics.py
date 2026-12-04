@@ -10,6 +10,8 @@ MAX_LENGTH = 120
 DAILY_FILE = "thema.txt"
 HAND_FILE = "thema_hand.txt"
 LAST_DAILY_FILE = ".thema_zuletzt"
+THOUGHTS_FILE = ".gedanken_zuletzt"  # die letzten Zitate der Nacht, das neueste zuletzt
+MAX_THOUGHTS = 10
 
 
 def clean(text: str) -> str:
@@ -72,3 +74,18 @@ def save_last_daily(config_dir, topic: str) -> None:
     directory = Path(config_dir)
     directory.mkdir(parents=True, exist_ok=True)
     _write(directory, LAST_DAILY_FILE, clean(topic))
+
+
+def read_thoughts(config_dir=CONFIG_DIR) -> list:
+    """Die letzten Zitate der Nacht, das neueste zuletzt ([] wenn leer oder fehlend)."""
+    try:
+        text = (Path(config_dir) / THOUGHTS_FILE).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return []
+    return [line for line in map(clean, text.splitlines()) if line][-MAX_THOUGHTS:]
+
+
+def save_thoughts(config_dir, thoughts) -> None:
+    directory = Path(config_dir)
+    directory.mkdir(parents=True, exist_ok=True)
+    _write(directory, THOUGHTS_FILE, "\n".join(thoughts[-MAX_THOUGHTS:]))

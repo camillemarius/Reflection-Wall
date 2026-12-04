@@ -86,8 +86,10 @@ class AppContext:
                     self._check_stop()
                     return None
 
-    def run_blocking(self, fn: Callable[..., Any], *args) -> Any:
-        """fn in einem Thread; BT4 oder Stopp brechen das Warten ab (Ergebnis verworfen)."""
+    def run_blocking(self, fn: Callable[..., Any], *args,
+                     tick: Optional[Callable[[], None]] = None) -> Any:
+        """fn in einem Thread; BT4 oder Stopp brechen das Warten ab (Ergebnis verworfen).
+        tick laeuft waehrend des Wartens alle POLL_S, im Thread des Aufrufers (Anzeige)."""
         self._check_stop()
         stale_back = False
         while True:
@@ -119,6 +121,8 @@ class AppContext:
                 self._check_stop()
                 self._drop_presses()
                 if outcome is None:
+                    if tick is not None:
+                        tick()
                     continue
                 ok, value = outcome
                 if ok:

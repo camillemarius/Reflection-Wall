@@ -22,7 +22,7 @@ struct Message
 Error encode(const Message& msg, std::string& line);   // line ohne '\n'; bei Fehler unveraendert
 Error decode(const std::string& line, Message& msg);   // line ohne '\n'
 Role roleOf(const std::string& command);
-unsigned long deadlineMs(const std::string& command);  // GET 120000, SHUTDOWN 60000, sonst 3000
+unsigned long deadlineMs(const std::string& command);  // GET 900000, SHUTDOWN 60000, sonst 3000
 const char* errorName(Error e);
 const char* roleName(Role r);
 }   // namespace LinkCodec

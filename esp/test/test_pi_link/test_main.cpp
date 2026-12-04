@@ -53,13 +53,13 @@ void test_expires_after_deadline_with_12_frames()
     TEST_ASSERT_FALSE(l.busy());
 }
 
-void test_get_quote_waits_120s()
+void test_get_quote_waits_900s()
 {
     MemorySerial s; PiLink l(s);
     TEST_ASSERT_TRUE(l.send("GET", "QUOTE|", 0));
     TEST_ASSERT_EQUAL_STRING("\n$00:GET|QUOTE|*36\n", s.takeTx().c_str());
-    TEST_ASSERT_TRUE(l.poll(119999).kind != K::Expired);
-    TEST_ASSERT_TRUE(l.poll(120000).kind == K::Expired);
+    TEST_ASSERT_TRUE(l.poll(899999).kind != K::Expired);
+    TEST_ASSERT_TRUE(l.poll(900000).kind == K::Expired);
 }
 
 void test_numbers_count_per_request_not_per_repeat()
@@ -297,7 +297,7 @@ int main(int, char**)
     RUN_TEST(test_send_writes_newline_and_one_frame);
     RUN_TEST(test_repeats_every_250ms_until_answer);
     RUN_TEST(test_expires_after_deadline_with_12_frames);
-    RUN_TEST(test_get_quote_waits_120s);
+    RUN_TEST(test_get_quote_waits_900s);
     RUN_TEST(test_numbers_count_per_request_not_per_repeat);
     RUN_TEST(test_number_wraps_from_ff_to_00);
     RUN_TEST(test_second_send_while_open_is_refused);
