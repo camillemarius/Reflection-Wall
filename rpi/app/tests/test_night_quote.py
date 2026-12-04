@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from app import night_quote, topics
+from app import gedankenketten, night_quote, topics
 from app.tests.vectors import load_vectors
 
 
@@ -23,8 +23,7 @@ class QuoteVectorTest(unittest.TestCase):
                 self.assertEqual(night_quote.clean_quote(v["raw"]), v["cleaned"])
 
 
-SYSTEM = ("Entwickle daraus den nächsten Gedanken. Höchstens 96 Zeichen, auf keinen Fall länger. "
-          "Nur Buchstaben, Ziffern, Leerzeichen und Punkt, keine Umlaute.")
+SYSTEM = night_quote.SYSTEM_PROMPT
 GOOD = "Mut ist leise"
 TOO_LONG = "x" * 97
 
@@ -53,21 +52,20 @@ class MakeNightQuoteTest(unittest.TestCase):
     def write(self, name, text):
         (self.dir / name).write_text(text, encoding="utf-8")
 
-    def test_messages_with_and_without_yesterday(self):
-        with_y = night_quote.build_night_messages("Mut", "Gestern war ruhig")
-        self.assertEqual(with_y[0], {"role": "system", "content": SYSTEM})
-        self.assertEqual(len(with_y), 2)
-        self.assertEqual(with_y[1]["role"], "user")
-        self.assertEqual(with_y[1]["content"], "Thema: Mut\nGedanke von gestern: Gestern war ruhig")
-        without = night_quote.build_night_messages("Mut", "")
-        self.assertEqual(without[1]["content"], "Thema: Mut")
+    def test_messages_carry_yesterday_and_the_move_of_the_day(self):
+        system, user = night_quote.build_night_messages("Mut", "Gestern war ruhig", 8)
+        self.assertTrue(system["content"].startswith(SYSTEM))
+        self.assertEqual(user["content"],
+                         "Thema: Mut\nGedanke von gestern: Gestern war ruhig\nAufgabe heute: " + night_quote.MOVES[1])
+        first = night_quote.build_night_messages("Mut", "")[1]["content"]
+        self.assertTrue(first.startswith("Thema: Mut\nHeute ist der erste Tag."))
 
     def test_new_topic_drops_yesterday(self):
         self.write("thema.txt", "Mut\n")
         topics.save_last_daily(self.dir, "Angst")
         ask = FakeAsk(GOOD)
         night_quote.make_night_quote("Gestern war ruhig", ask, self.dir)
-        self.assertEqual(ask.calls[0][1]["content"], "Thema: Mut")
+        self.assertNotIn("gestern", ask.calls[0][1]["content"])
 
     def test_same_topic_keeps_yesterday(self):
         self.write("thema.txt", "Mut\n")
@@ -80,7 +78,7 @@ class MakeNightQuoteTest(unittest.TestCase):
         self.write("thema.txt", "Mut\n")
         ask = FakeAsk(GOOD)
         night_quote.make_night_quote("Gestern war ruhig", ask, self.dir)
-        self.assertEqual(ask.calls[0][1]["content"], "Thema: Mut")
+        self.assertNotIn("gestern", ask.calls[0][1]["content"])
 
     def test_first_fitting_answer_wins_and_topic_is_remembered(self):
         self.write("thema.txt", "Mut\n")
@@ -142,8 +140,93 @@ class MakeNightQuoteTest(unittest.TestCase):
     def test_missing_topic_file_uses_default(self):
         ask = FakeAsk(GOOD)
         night_quote.make_night_quote("", ask, self.dir)
-        self.assertEqual(ask.calls[0][1]["content"], "Thema: " + topics.DEFAULT_TOPIC)
+        self.assertTrue(ask.calls[0][1]["content"].startswith("Thema: " + topics.DEFAULT_TOPIC))
         self.assertEqual(topics.read_last_daily(self.dir), topics.DEFAULT_TOPIC)
+
+    def test_a_thought_about_mistakes_is_no_error(self):
+        # gemma3 schrieb am 2026-12-04 so einen Satz; "Fehler:" mit Doppelpunkt ist der Fehler
+        result = night_quote.make_night_quote("", FakeAsk("Fehler sind Uebung fuer den Mut."), self.dir)
+        self.assertEqual(result, ("QUOTE", "Fehler sind Uebung fuer den Mut."))
+
+    def test_models_fit_the_wall_and_are_never_copied(self):
+        for thought in gedankenketten.all_thoughts():
+            text = night_quote.clean_quote(thought)
+            self.assertTrue(night_quote.quote_fits(text), thought)
+            self.assertNotIn(",", thought)
+            self.assertTrue(night_quote.is_repeat(text, night_quote._MODELS))
+
+    def test_harmful_sentences_never_reach_the_wall(self):
+        bad = "Du denkst manchmal über Selbstmord nach."
+        self.assertFalse(night_quote.is_safe(bad))
+        self.assertFalse(night_quote.is_safe("Niemand braucht dich."))
+        for good in gedankenketten.all_thoughts() + ["Wer liebt der wagt etwas."]:
+            self.assertTrue(night_quote.is_safe(good), good)
+        ask = FakeAsk(bad, bad, GOOD)
+        self.assertEqual(night_quote.make_night_quote("", ask, self.dir), ("QUOTE", GOOD))
+        self.assertEqual(night_quote.make_night_quote("", FakeAsk(bad, bad, bad), self.dir),
+                         ("ERROR", "ZU_LANG"))
+
+    def test_models_change_daily_and_never_show_the_topic_itself(self):
+        days = [gedankenketten.examples_text("Was ist Mut", day) for day in range(8)]
+        self.assertGreater(len(set(days)), 3)
+        self.assertFalse(any("Thema Mut:" in text for text in days))
+
+    def test_thoughts_are_remembered_and_dropped_with_a_new_topic(self):
+        self.write("thema.txt", "Mut")
+        for quote in ("Eins", "Zwei"):
+            night_quote.make_night_quote("", FakeAsk(quote), self.dir)
+        self.assertEqual(topics.read_thoughts(self.dir), ["Eins", "Zwei"])
+        self.write("thema.txt", "Angst")
+        ask = FakeAsk("Vier")
+        night_quote.make_night_quote("Drei", ask, self.dir)
+        self.assertNotIn("Drei", ask.calls[0][1]["content"])
+        self.assertEqual(topics.read_thoughts(self.dir), ["Vier"])
+
+    def test_the_move_changes_every_day(self):
+        self.write("thema.txt", "Mut")
+        topics.save_last_daily(self.dir, "Mut")
+        seen = set()
+        for day in range(len(night_quote.MOVES)):
+            ask = FakeAsk("Gedanke Nummer %d" % day)
+            night_quote.make_night_quote("Gestern", ask, self.dir, day=day)
+            seen.add(ask.calls[0][1]["content"])
+        self.assertEqual(len(seen), len(night_quote.MOVES))
+
+    def test_repeats_are_dropped_unless_nothing_else_comes(self):
+        self.write("thema.txt", "Mut")
+        topics.save_last_daily(self.dir, "Mut")
+        topics.save_thoughts(self.dir, ["Mut ist der Anfang"])
+        ask = FakeAsk("Mut ist der Weg", "Angst kennt den Weg auch")
+        self.assertEqual(night_quote.make_night_quote("", ask, self.dir),
+                         ("QUOTE", "Angst kennt den Weg auch"))
+        ask = FakeAsk(*["Mut ist der Stern"] * 3)
+        self.assertEqual(night_quote.make_night_quote("", ask, self.dir), ("QUOTE", "Mut ist der Stern"))
+
+    def test_only_the_last_thoughts_stay(self):
+        topics.save_thoughts(self.dir, [str(n) for n in range(30)])
+        self.assertEqual(topics.read_thoughts(self.dir),
+                         [str(n) for n in range(30 - topics.MAX_THOUGHTS, 30)])
+
+    def four(self, *answers, **kwargs):
+        ask = FakeAsk(*answers)
+        return night_quote.make_night_quote("", ask, self.dir, count=4, **kwargs), ask
+
+    LIST = "Hier sind sie:\n1. Stille hilft.\n2) Heute: Wind traegt weit.\n**3:** " + "x" * 97 + "\n4. Wer fragt der lebt."
+
+    def test_model_chooses_one_of_its_thoughts(self):
+        result, ask = self.four(self.LIST, "Nummer 2.")
+        self.assertEqual(result, ("QUOTE", "Wind traegt weit."))  # ohne "Heute:", der zu lange fehlt
+        self.assertIn("3: Wer fragt der lebt.", ask.calls[1][0]["content"])
+
+    def test_useless_choice_takes_the_first(self):
+        for choice in ("keiner", "9", "Fehler: x", RuntimeError("weg")):
+            with self.subTest(choice=choice), tempfile.TemporaryDirectory() as d:
+                result = night_quote.make_night_quote("", FakeAsk(self.LIST, choice), d, count=4)
+                self.assertEqual(result, ("QUOTE", "Stille hilft."))
+
+    def test_without_time_there_is_no_choice(self):
+        result, ask = self.four(self.LIST, time_left=lambda: False)
+        self.assertEqual((result, len(ask.calls)), (("QUOTE", "Stille hilft."), 1))
 
 
 if __name__ == "__main__":

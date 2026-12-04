@@ -39,7 +39,7 @@
 {"name": "encode_tab", "kind": "encode_error", "seq": 0, "command": "QUOTE", "data": "A\tB", "error": "BAD_CHAR"},
 {"name": "encode_lowercase_command", "kind": "encode_error", "seq": 0, "command": "Ping", "data": "", "error": "BAD_COMMAND"},
 {"name": "cmd_ping", "kind": "command", "command": "PING", "role": "esp_request", "deadline_ms": 3000},
-{"name": "cmd_get", "kind": "command", "command": "GET", "role": "esp_request", "deadline_ms": 120000},
+{"name": "cmd_get", "kind": "command", "command": "GET", "role": "esp_request", "deadline_ms": 900000},
 {"name": "cmd_button", "kind": "command", "command": "BUTTON", "role": "esp_request", "deadline_ms": 3000},
 {"name": "cmd_shutdown", "kind": "command", "command": "SHUTDOWN", "role": "esp_request", "deadline_ms": 60000},
 {"name": "cmd_session", "kind": "command", "command": "SESSION", "role": "esp_request", "deadline_ms": 3000},

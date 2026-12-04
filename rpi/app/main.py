@@ -2,6 +2,7 @@
 # Start: "python -m app.main --pc" am PC, "python -m app.main" an der Wand.
 import argparse
 import logging
+import os
 import threading
 import time
 
@@ -18,13 +19,14 @@ from app.applications.runner_app import RunnerApp
 from app.applications.settings_apps import RadarSetupPlaceholder, ThemaApp, default_server_factory
 from app.applications.stickman_app import StickmanApp
 from app.driver.bus_rule import BusGuard
+from app.driver.chatbot import localAPI, quote_ai
 from app.driver.display.terminal_display import TerminalDisplay
 from app.driver.display.wall_display import WallDisplay
 from app.link.pi_link import LinkBusy, PiLink
 from app.link.radar_switch import RadarSwitch
 from app.link.ready import announce_ready
 from app.link.serial_port import open_esp_port
-from app.night_quote import make_night_quote
+from app.night_quote import CANDIDATES, make_night_quote
 from app.system.net import wait_for_host
 from app.system.power import can_power_off, power_off
 from app.ui.activity import Activity, idle_minutes_from_env
@@ -48,7 +50,12 @@ RELEASE_WAIT_S = 45.0
 SERVE_POLL_S = 1.0        # Takt des Wartens auf das Prozessende (Ctrl+C bricht es ab)
 CONFIG_DIR = DEFAULT_CONFIG_DIR  # Themen und .thema_zuletzt fuer das Zitat der Nacht
 GROQ_HOST = "api.groq.com"       # dorthin fragt write_to_ai
-NET_WAIT_S = 45                  # 4A: so lange wartet das Zitat der Nacht aufs Netz (GET: 120 s)
+NET_WAIT_S = 45                  # 4A: so lange wartet das Zitat der Nacht aufs Netz
+# Lokal (Ollama): so lange wartet der ESP auf GET. Die Firmware vor #13 wartet 120 s, die neue
+# 900 s; erst wenn sie geflasht ist, ZITAT_FRIST_S=900 in .env setzen.
+GET_WAIT_S = 120.0
+GET_RESERVE_S = 12.0   # Antwort und Leitung: so lange vorher bricht auch eine laufende Frage ab
+ASK_SHARE = 0.85       # nach diesem Teil der Zeit beginnt keine Frage mehr
 
 
 class RadarPcPlaceholder:
@@ -64,10 +71,11 @@ class RadarPcPlaceholder:
 
 def build_apps(config_dir, radar_app=None, radar_setup_app=None):
     """Hauptmenue und Einstellungen in der Reihenfolge der Spezifikation."""
+    chat = ChatApp(free_ram=quote_ai.unload)
     apps = [
-        ChatApp(),
+        chat,
         QuizApp(),
-        ReflectionApp(config_dir=config_dir),
+        ReflectionApp(config_dir=config_dir, free_ram=chat.release),
         radar_app if radar_app is not None else RadarPcPlaceholder(),
         StickmanApp(),
         DanceApp(),
@@ -187,7 +195,37 @@ def _night_session(dispatcher, stop, start_menu, released) -> str:
 
 
 def _night_quote(yesterday):
-    """quote_maker des Dispatchers; laeuft in dessen Arbeits-Thread. Gleich nach dem Start des
+    """quote_maker des Dispatchers; laeuft in dessen Arbeits-Thread. ZITAT_KI waehlt die KI:
+    lokal (Ollama, ohne Netz) oder Groq. Es gibt keinen Rueckfall von lokal auf Groq."""
+    if quote_ai.is_local():
+        return _night_quote_local(yesterday)
+    return _night_quote_groq(yesterday)
+
+
+def _local_limit_s() -> float:
+    try:
+        wait_s = float(os.getenv("ZITAT_FRIST_S") or GET_WAIT_S)
+    except ValueError:
+        wait_s = GET_WAIT_S
+    return max(GET_WAIT_S, min(wait_s, 900.0)) - GET_RESERVE_S
+
+
+def _night_quote_local(yesterday):
+    start = time.monotonic()
+    limit_s = _local_limit_s()
+    if not localAPI.wait_until_ready(NET_WAIT_S):
+        return ("ERROR", "KI")
+
+    def ask(messages):
+        left = limit_s - (time.monotonic() - start)
+        return localAPI.write_to_ai(messages, timeout_s=left)
+
+    return make_night_quote(yesterday, ask, CONFIG_DIR, count=CANDIDATES,
+                            time_left=lambda: time.monotonic() - start < limit_s * ASK_SHARE)
+
+
+def _night_quote_groq(yesterday):
+    """Gleich nach dem Start des
     Pi ist das Netz oft noch nicht da: erst warten, bis Groq erreichbar ist, hoechstens
     NET_WAIT_S, sonst ERROR|KI ohne Frage (4A). write_to_ai erst hier importieren, wie in
     chat_app: ein Fehler beim Import wird so zu ERROR|KI."""

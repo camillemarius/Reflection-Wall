@@ -1,0 +1,14 @@
+KI auf dem Pi (Ollama) fuer das Zitat der Nacht und REFLECTION. Eingerichtet am Pi der Wand am 2026-12-04.
+
+free -h                                         # 8 GB: llama3.1:8b, 4 GB: gemma3:4b
+curl -fsSL https://ollama.com/install.sh | sh   # richtet auch den Dienst ollama ein
+ollama pull llama3.1:8b                         # 4.9 GB
+ollama run llama3.1:8b --verbose "Ein Gedanke zum Thema Mut, ein Satz"   # zeigt Lade- und Rechenzeit
+
+Gemessen am Pi 5 mit 8 GB (2026-12-04), je Gedanke mit geladenem Modell:
+  llama3.1:8b  Laden 67 s, Gedanke 8-18 s (2.6 Tokens/s), Nacht mit 6 Entwuerfen 48-64 s, 5.5 GB RAM
+  gemma3:4b    Laden 45 s, Gedanke 7-10 s (5 Tokens/s), Nacht mit 6 Entwuerfen 20-26 s, 4.0 GB RAM
+
+In rpi/app/.env (fehlt beides: lokal und llama3.1:8b):
+ZITAT_KI=lokal
+ZITAT_MODELL=llama3.1:8b

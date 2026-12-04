@@ -51,7 +51,8 @@ class ReflectionAppTest(unittest.TestCase):
     def make(self, script, ask):
         display = FakeDisplay()
         ctx = AppContext(display, ScriptedButtons(display, script), Activity(), StopSignal())
-        return ReflectionApp(ask=ask, config_dir=self.dir), ctx, display
+        return (ReflectionApp(ask=lambda m, progress, cancel: ask(m), load=lambda cancel: None,
+                              config_dir=self.dir), ctx, display)
 
     @staticmethod
     def run_app(app, ctx):
@@ -84,7 +85,7 @@ class ReflectionAppTest(unittest.TestCase):
 
         app, ctx, display = self.make([(START, 5), ("ERSTER", 5), ("ZWEITER", 4)], ask)
         self.assertEqual(self.run_app(app, ctx), "back")
-        self.assertTrue(any("DENKE NACH" in t for t in display.texts()))
+        self.assertTrue(any("DENKE." in t and "TOKENS" in t and "BT4 ABBRUCH" in t for t in display.texts()))
         self.assertIn("Mut", seen[0][1]["content"])
         self.assertNotIn("ERSTER", seen[0][1]["content"])
         self.assertIn("ERSTER", seen[1][1]["content"])
@@ -126,6 +127,62 @@ class ReflectionAppTest(unittest.TestCase):
         app, ctx, display = self.make([(START, 5), ("KURZ", 4)], lambda m: answers.pop(0))
         self.run_app(app, ctx)
         self.assertEqual(answers, [])
+
+    def start(self, script, **kwargs):
+        display = FakeDisplay()
+        ctx = AppContext(display, ScriptedButtons(display, script), Activity(), StopSignal())
+        app = ReflectionApp(config_dir=self.dir, **kwargs)
+        return self.run_app(app, ctx), display.texts()
+
+    def test_loads_after_freeing_ram_and_shows_tokens_and_result(self):
+        order = []
+
+        def ask(messages, progress, cancel):
+            progress(64, None)
+            time.sleep(0.7)  # laenger als UPDATE_S: die Anzeige zaehlt mit
+            progress(128, 37.2)
+            return "GEDANKE"
+
+        with mock.patch("app.applications.reflection_app.RESULT_S", 0.05):
+            result, texts = self.start(
+                [(START, 5), ("GEDANKE", 4)], ask=ask,
+                load=lambda cancel: order.append("load"), free_ram=lambda: order.append("free"))
+        self.assertEqual(result, "back")
+        self.assertEqual(order, ["free", "load"])
+        self.assertTrue(texts[0].startswith("KI WIRD GELADEN"))
+        self.assertTrue(any("TOKENS 64" in t for t in texts))
+        self.assertIn("128 TOKENS IN 37 S", texts)
+
+    def test_bt4_cancels_the_running_request(self):
+        cancelled = []
+
+        def ask(messages, progress, cancel):
+            cancelled.append(cancel)
+            progress(1, None)
+            cancel.wait(5)
+            return "Fehler: Keine Antwort"
+
+        result, _ = self.start([(START, 5), ("TOKENS 1", 4)], ask=ask, load=lambda cancel: None)
+        self.assertEqual(result, "back")
+        self.assertTrue(cancelled[0].is_set())
+
+    def test_failed_load_can_be_repeated(self):
+        load = mock.Mock(side_effect=[OSError("Ollama aus"), None])
+        with self.assertLogs("app.applications.reflection_app", level="ERROR"):
+            result, _ = self.start([("NOCH EINMAL", 5), (START, 4)], load=load)
+        self.assertEqual((result, load.call_count), ("back", 2))
+
+    def test_harmful_thought_is_asked_again(self):
+        answers = ["Du bist wertlos", "Wind traegt"]
+        app, ctx, display = self.make([(START, 5), ("WIND", 4)], lambda m: answers.pop(0))
+        with self.assertLogs("app.applications.reflection_app", level="WARNING"):
+            self.run_app(app, ctx)
+        self.assertFalse(any("WERTLOS" in t.upper() for t in display.texts()))
+
+    def test_groq_loads_nothing(self):
+        with mock.patch.dict("os.environ", {"ZITAT_KI": "groq"}):
+            _, texts = self.start([(START, 4)])
+        self.assertTrue(texts[0].startswith("REFLECTION"))
 
 
 if __name__ == "__main__":

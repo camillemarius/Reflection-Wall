@@ -63,4 +63,4 @@ pio run -t upload            # flashen (Port in platformio.ini bzw. automatisch)
 pio device monitor           # 74880 Baud
 ```
 
-Für den Raspberry Pi siehe [`rpi/README.md`](rpi/README.md). Zugangsdaten (Groq-API, Datenbank) liegen in einer `.env`-Datei, die nicht im Repository ist.
+Für den Raspberry Pi siehe [`rpi/README.md`](rpi/README.md). Zugangsdaten (Groq-API für Chat und Quiz, Datenbank) und die Wahl der KI für das Zitat der Nacht (`ZITAT_KI`) liegen in einer `.env`-Datei, die nicht im Repository ist.

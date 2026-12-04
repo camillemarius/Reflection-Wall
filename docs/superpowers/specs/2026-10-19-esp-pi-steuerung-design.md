@@ -70,7 +70,7 @@ Pi nimmt keinen Schaden, und keine Nachricht geht unbemerkt verloren.
 | B | I²C in einer Sitzung: Der Pi pausiert den Bus bei jedem Tastendruck und jeder Radar-Flanke, bis der ESP den Expander gelesen hat. Niemand fragt vorher. Gilt, sofern die Messung genug Reserve zeigt; sonst kommt die Frage zurück zum Owner (Abschnitt 10) | 2026-10-22 |
 | Teil 4 | Menü und Pi-Anwendungen an der Wand: Entscheide D1–D18, Vorschläge V1–V7 und Festlegungen F1–F7 in `2026-10-23-menue-und-anwendungen-design.md` | 2026-10-25 |
 | L1 | `READY` ohne Antwort bis zur Frist (3 s): Der Pi schickt ein neues `READY` mit neuer Nummer, so lange, bis `OK` kommt; jede Runde ins Log | 2026-10-25 |
-| L2 | Solange `GET\|QUOTE` offen ist, pausiert das `PING`. Die Frist von 120 s ersetzt es; ohne Antwort gilt die Nacht als Fehlversuch, und der ESP fährt den Pi herunter | 2026-10-25 |
+| L2 | Solange `GET\|QUOTE` offen ist, pausiert das `PING`. Die Frist von 900 s (bis #13: 120 s) ersetzt es; ohne Antwort gilt die Nacht als Fehlversuch, und der ESP fährt den Pi herunter | 2026-10-25 |
 | L3 | Der ESP behandelt `READY` nie als Wiederholung (gleiche Nummer nach einem Neustart des Pi-Dienstes). Kommt `READY` in einer Sitzung, antwortet er `OK` und schickt das `SESSION\|…` noch einmal | 2026-10-25 |
 | L4 | Teil 4b (die ESP-Seite von Teil 4: `SESSION`, BT4–BT6, Tasten je Zustand, Anzeigen beim Start und Ausschalten, `MODE`) wird Teil von Teil 2, mit einem gemeinsamen Plan | 2026-10-25 |
 | R15 | Die Anwendung Radar des Pi endet nach 55 min von selbst. Der Pi schaltet die UART zurück (`MODE\|NORMAL`) und schickt `DONE`. Grund: Im Radar-Debug gehört die UART dem Radar, ein `SHUTDOWN` des ESP käme nie an. Die 60 min des ESP bleiben als Rückfall für einen Pi, der im Radar-Debug hängt (Plan Teil 2, vom Owner bestätigt) | 2026-10-25 |
@@ -551,7 +551,7 @@ angenommen. „Entwurf“ heisst: Startwert dieses Entwurfs (Z14), zum Einstelle
 |---|---|---|---|
 | Wiederholabstand | 250 ms | jede unbeantwortete Nachricht | Entscheid (E3) |
 | Frist einfache Anfrage | 3 s | `PING`, `BUTTON`, `READY`, `DONE`, `MODE`, `SESSION` | Entwurf |
-| Frist `GET\|QUOTE` | 120 s | KI-Antwort kann dauern | Entwurf |
+| Frist `GET\|QUOTE` | 900 s | KI-Antwort kann dauern | Entwurf |
 | PING-Abstand | 10 s | im Zustand BETRIEB | Entscheid (E3) |
 | PING-Aussetzer bis hart aus | 3 | | Entscheid (E3) |
 | `T_boot` | 120 s | vom Einschalten bis `READY` | Entwurf |

@@ -139,7 +139,7 @@ Role roleOf(const std::string& command)
 
 unsigned long deadlineMs(const std::string& command)
 {
-    if (command == "GET") return 120000UL;
+    if (command == "GET") return 900000UL;   // die lokale KI des Pi rechnet mehrere Minuten
     if (command == "SHUTDOWN") return 60000UL;
     return 3000UL;
 }
