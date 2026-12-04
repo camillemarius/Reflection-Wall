@@ -55,7 +55,7 @@ class ChatApp:
         messages = [{"role": "system", "content": SHORT_RULE},
                     {"role": "user", "content": text}]
         answer = ask_short(lambda: ask(messages))
-        if not answer.strip() or answer.startswith("Fehler"):
+        if not answer.strip() or answer.startswith("Fehler:"):
             raise RuntimeError(answer.strip() or "leere Antwort")
         return answer
 

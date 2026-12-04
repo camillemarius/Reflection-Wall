@@ -12,7 +12,7 @@ import time
 log = logging.getLogger(__name__)
 
 HOST, PORT = "127.0.0.1", 11434
-DEFAULT_MODEL = "gemma3:4b"  # passt in 4 GB; mit 8 GB z. B. ZITAT_MODELL=llama3.1:8b
+DEFAULT_MODEL = "llama3.1:8b"  # Pi 5 mit 8 GB; mit 4 GB: ZITAT_MODELL=gemma3:4b
 KEEP_ALIVE = "30m"           # so lange bleibt das Modell nach einer Frage geladen
 ASK_TIMEOUT_S = 600.0        # Laden von der SD-Karte (1-3 min) und ein Gedanke
 SHORT_TIMEOUT_S = 10.0       # Anfragen, bei denen das Modell nichts rechnet
@@ -142,11 +142,18 @@ def write_to_ai(messages, retries: int = 2, progress=None, cancel=None,
 
 
 def load(cancel=None) -> None:
-    """Laedt das Modell ins RAM; kehrt zurueck, wenn es bereit ist. Wirft bei einem Fehler."""
-    _exchange("POST", "/api/generate",
-              {"model": model_name(), "stream": False, "keep_alive": KEEP_ALIVE,
-               "options": {"num_ctx": 2048}},  # wie in _chat: sonst laedt Ollama neu
-              cancel=cancel, timeout_s=ASK_TIMEOUT_S)
+    """Laedt das Modell ins RAM; kehrt zurueck, wenn es bereit ist. Wirft bei einem Fehler.
+
+    Ein zweiter Versuch: Kurz nach dem Start stellt der Pi seine Uhr, und Ollama haelt den Sprung
+    fuer eine abgelaufene Frist ("timed out waiting for llama-server", gesehen am 2026-12-04)."""
+    body = {"model": model_name(), "stream": False, "keep_alive": KEEP_ALIVE,
+            "options": {"num_ctx": 2048}}  # wie in _chat: sonst laedt Ollama neu
+    try:
+        _exchange("POST", "/api/generate", body, cancel=cancel, timeout_s=ASK_TIMEOUT_S)
+    except RuntimeError as exc:
+        log.warning("Modell nicht geladen, noch ein Versuch: %s", exc)
+        time.sleep(RETRY_S)
+        _exchange("POST", "/api/generate", body, cancel=cancel, timeout_s=ASK_TIMEOUT_S)
 
 
 def unload() -> None:

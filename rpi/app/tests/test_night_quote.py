@@ -144,6 +144,11 @@ class MakeNightQuoteTest(unittest.TestCase):
         self.assertEqual(ask.calls[0][1]["content"], "Thema: " + topics.DEFAULT_TOPIC)
         self.assertEqual(topics.read_last_daily(self.dir), topics.DEFAULT_TOPIC)
 
+    def test_a_thought_about_mistakes_is_no_error(self):
+        # gemma3 schrieb am 2026-12-04 so einen Satz; "Fehler:" mit Doppelpunkt ist der Fehler
+        result = night_quote.make_night_quote("", FakeAsk("Fehler sind Uebung fuer den Mut."), self.dir)
+        self.assertEqual(result, ("QUOTE", "Fehler sind Uebung fuer den Mut."))
+
     def test_examples_fit_the_wall(self):
         for example in night_quote.EXAMPLES:
             self.assertTrue(night_quote.quote_fits(example), example)

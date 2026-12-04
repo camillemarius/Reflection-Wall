@@ -95,11 +95,11 @@ Das Zitat rechnet ein eigener Thread (`app/ui/link_dispatch.py`). Tasten beantwo
 
 ## KI auf dem Pi
 
-Ungeprüft am Gerät. `ZITAT_KI` in `.env` gilt für das Zitat der Nacht und REFLECTION:
+Rechnen mit Ollama ist am Pi der Wand geprüft, die Anzeige an der Wand noch nicht. `ZITAT_KI` in `.env` gilt für das Zitat der Nacht und REFLECTION:
 
 | Wert | KI |
 |---|---|
-| `lokal` (auch wenn der Eintrag fehlt) | Ollama auf dem Pi, ohne Internet. `ZITAT_MODELL` wählt das Modell, sonst gilt `gemma3:4b`. |
+| `lokal` (auch wenn der Eintrag fehlt) | Ollama auf dem Pi, ohne Internet. `ZITAT_MODELL` wählt das Modell, sonst gilt `llama3.1:8b` (mit 4 GB RAM: `gemma3:4b`). |
 | `groq` | Groq |
 
 Fällt Ollama aus, springt Groq nicht ein. Einrichten: `tests/chatbot_lokal/installation.txt`.
@@ -216,7 +216,7 @@ In `rpi/app/.env` (nicht im Repository):
 ```
 GROQ_API_KEY=...
 ZITAT_KI=lokal
-ZITAT_MODELL=gemma3:4b
+ZITAT_MODELL=llama3.1:8b
 DB_HOST=localhost
 DB_USER=...
 DB_PASSWORD=...

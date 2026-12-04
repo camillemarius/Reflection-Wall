@@ -74,7 +74,7 @@ def build_night_messages(topic: str, yesterday: str, earlier=()) -> list:
 
 
 def _is_error(answer) -> bool:
-    return (not isinstance(answer, str) or answer.startswith("Fehler")
+    return (not isinstance(answer, str) or answer.startswith("Fehler:")
             or answer.strip() == EMPTY_ANSWER)
 
 

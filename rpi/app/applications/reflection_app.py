@@ -72,7 +72,7 @@ class ReflectionApp:
             return ask(messages, progress=work.progress, cancel=work.cancel)
 
         answer = ask_short(once)
-        if not answer.strip() or answer.startswith("Fehler") or answer.strip() == "Leere Antwort":
+        if not answer.strip() or answer.startswith("Fehler:") or answer.strip() == "Leere Antwort":
             raise RuntimeError(answer.strip() or "leere Antwort")
         return answer
 
