@@ -721,13 +721,13 @@ class MainTest(unittest.TestCase):
         wall = WallRun(self)
         ai = wall.patch("localAPI")
         ai.wait_until_ready.return_value = True
-        ai.write_to_ai.side_effect = ["Entwurf %d" % n for n in range(6)] + ["3"]
+        ai.write_to_ai.side_effect = ["1. Stille hilft\n2. Wind traegt\n3. Wer fragt lebt", "3"]
         with mock.patch.dict("os.environ", {"ZITAT_KI": ""}):
             self.assertTrue(wall.start())
             wall.put("SESSION", "NACHT")
             wall.put("GET", "QUOTE|")
             self.assertTrue(wait_for(lambda: wall.replies("GET") == ["QUOTE"]))
-        self.assertEqual(topics.read_thoughts(wall.config_dir), ["Entwurf 2"])
+        self.assertEqual(topics.read_thoughts(wall.config_dir), ["Wer fragt lebt"])
         wall.net.assert_not_called()
         wall.ai.assert_not_called()
 

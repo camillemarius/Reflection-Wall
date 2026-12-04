@@ -26,7 +26,7 @@ from app.link.pi_link import LinkBusy, PiLink
 from app.link.radar_switch import RadarSwitch
 from app.link.ready import announce_ready
 from app.link.serial_port import open_esp_port
-from app.night_quote import DRAFTS, MAX_DRAFT_ASKS, make_night_quote
+from app.night_quote import CANDIDATES, make_night_quote
 from app.system.net import wait_for_host
 from app.system.power import can_power_off, power_off
 from app.ui.activity import Activity, idle_minutes_from_env
@@ -55,7 +55,7 @@ NET_WAIT_S = 45                  # 4A: so lange wartet das Zitat der Nacht aufs 
 # 900 s; erst wenn sie geflasht ist, ZITAT_FRIST_S=900 in .env setzen.
 GET_WAIT_S = 120.0
 GET_RESERVE_S = 12.0   # Antwort und Leitung: so lange vorher bricht auch eine laufende Frage ab
-DRAFTS_SHARE = 0.7     # nach diesem Teil der Zeit beginnt kein Entwurf mehr
+ASK_SHARE = 0.85       # nach diesem Teil der Zeit beginnt keine Frage mehr
 
 
 class RadarPcPlaceholder:
@@ -220,8 +220,8 @@ def _night_quote_local(yesterday):
         left = limit_s - (time.monotonic() - start)
         return localAPI.write_to_ai(messages, timeout_s=left)
 
-    return make_night_quote(yesterday, ask, CONFIG_DIR, drafts=DRAFTS, max_asks=MAX_DRAFT_ASKS,
-                            time_left=lambda: time.monotonic() - start < limit_s * DRAFTS_SHARE)
+    return make_night_quote(yesterday, ask, CONFIG_DIR, count=CANDIDATES,
+                            time_left=lambda: time.monotonic() - start < limit_s * ASK_SHARE)
 
 
 def _night_quote_groq(yesterday):

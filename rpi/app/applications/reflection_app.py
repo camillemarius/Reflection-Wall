@@ -4,11 +4,13 @@
 # Nichts wird gespeichert (weder FRAM noch Tageskette noch Datenbank).
 # Die KI waehlt ZITAT_KI (quote_ai). Waehrend sie rechnet, zaehlt die Wand Sekunden und Tokens.
 import logging
+import random
 import threading
 import time
 from typing import Callable
 
-from app.night_quote import EXAMPLES_TEXT
+from app.gedankenketten import examples_text
+from app.night_quote import MOVES, STYLE, is_safe
 from app.topics import CONFIG_DIR, read_hand
 from app.ui.app_host import StopApp
 from app.ui.buttons import BT5
@@ -22,10 +24,11 @@ RESULT_S = 2.5   # so lange steht die Bilanz
 
 def build_reflection_messages(topic: str, previous):
     system = (SHORT_RULE + " Du hilfst beim Nachdenken: Gib genau einen kurzen Gedanken zum Thema, "
-              "keine Frage und keine Aufzaehlung.\n" + EXAMPLES_TEXT)
+              "keine Frage und keine Aufzaehlung. " + STYLE + "\n"
+              + examples_text(topic, random.randrange(1000)))
     user = "Thema: " + topic
     if previous:
-        user += "\nVorheriger Gedanke: " + previous + "\nGib den naechsten Gedanken, der darauf aufbaut."
+        user += "\nVorheriger Gedanke: " + previous + "\nGib den naechsten Gedanken, der darauf aufbaut. " + random.choice(MOVES)
     else:
         user += "\nGib den ersten Gedanken zu diesem Thema."
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
@@ -72,6 +75,13 @@ class ReflectionApp:
             return ask(messages, progress=work.progress, cancel=work.cancel)
 
         answer = ask_short(once)
+        for _ in range(2):
+            if is_safe(answer):
+                break
+            log.warning("Gedanke verworfen, die KI denkt noch einmal")
+            answer = ask_short(once)
+        if not is_safe(answer):
+            raise RuntimeError("kein geeigneter Gedanke")
         if not answer.strip() or answer.startswith("Fehler:") or answer.strip() == "Leere Antwort":
             raise RuntimeError(answer.strip() or "leere Antwort")
         return answer

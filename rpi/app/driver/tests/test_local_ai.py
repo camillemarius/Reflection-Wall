@@ -26,7 +26,7 @@ class FakeOllama(BaseHTTPRequestHandler):
         self.wfile.write(b"0\r\n\r\n")
 
     def do_GET(self):
-        self._send([{"models": [{"name": "llama3.1:8b"}, {"name": "eigenes:latest"}]}])
+        self._send([{"models": [{"name": "gemma3:4b"}, {"name": "eigenes:latest"}]}])
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -62,7 +62,7 @@ class LocalAITest(unittest.TestCase):
         self.assertEqual(answer, "Mut ist leise")
         self.assertEqual(seen, [(1, None), (2, None), (5, 2.0)])
         path, body = self.server.seen[0]
-        self.assertEqual((path, body["model"], body["think"]), ("/api/chat", "llama3.1:8b", False))
+        self.assertEqual((path, body["model"], body["think"]), ("/api/chat", "gemma3:4b", False))
         self.assertEqual(body["messages"], [{"role": "user", "content": "Hallo"}])
 
     def test_errors_look_like_groq(self):

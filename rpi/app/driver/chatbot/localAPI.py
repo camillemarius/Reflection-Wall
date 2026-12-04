@@ -12,7 +12,7 @@ import time
 log = logging.getLogger(__name__)
 
 HOST, PORT = "127.0.0.1", 11434
-DEFAULT_MODEL = "llama3.1:8b"  # Pi 5 mit 8 GB; mit 4 GB: ZITAT_MODELL=gemma3:4b
+DEFAULT_MODEL = "gemma3:4b"  # besseres Deutsch und schneller als llama3.1:8b (Vergleich am Pi, 2026-12-04)
 KEEP_ALIVE = "30m"           # so lange bleibt das Modell nach einer Frage geladen
 ASK_TIMEOUT_S = 600.0        # Laden von der SD-Karte (1-3 min) und ein Gedanke
 SHORT_TIMEOUT_S = 10.0       # Anfragen, bei denen das Modell nichts rechnet
@@ -107,8 +107,8 @@ def _chat(messages, progress, cancel, timeout_s) -> str:
         "stream": True,
         "think": False,
         "keep_alive": KEEP_ALIVE,
-        # num_predict: ein Gedanke hat hoechstens 96 Zeichen; ein Modell, das nicht aufhoert, haelt so an
-        "options": {"temperature": 0.85, "num_predict": 120, "num_ctx": 2048},
+        # num_predict: vier Gedanken mit je hoechstens 96 Zeichen; ein Modell, das nicht aufhoert, haelt so an
+        "options": {"temperature": 0.8, "num_predict": 170, "num_ctx": 2048},
     }, on_message, cancel, timeout_s)
     if not done:
         raise RuntimeError("Antwort von Ollama unvollstaendig")

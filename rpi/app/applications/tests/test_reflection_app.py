@@ -172,6 +172,13 @@ class ReflectionAppTest(unittest.TestCase):
             result, _ = self.start([("NOCH EINMAL", 5), (START, 4)], load=load)
         self.assertEqual((result, load.call_count), ("back", 2))
 
+    def test_harmful_thought_is_asked_again(self):
+        answers = ["Du bist wertlos", "Wind traegt"]
+        app, ctx, display = self.make([(START, 5), ("WIND", 4)], lambda m: answers.pop(0))
+        with self.assertLogs("app.applications.reflection_app", level="WARNING"):
+            self.run_app(app, ctx)
+        self.assertFalse(any("WERTLOS" in t.upper() for t in display.texts()))
+
     def test_groq_loads_nothing(self):
         with mock.patch.dict("os.environ", {"ZITAT_KI": "groq"}):
             _, texts = self.start([(START, 4)])
