@@ -66,25 +66,31 @@ class BarMeterTest(unittest.TestCase):
 
     def test_loud_band_fills_and_others_stay_low(self):
         meter = BarMeter(3)
-        for _ in range(30):
+        for _ in range(40):
             meter.update([-60, -60, -60])
+        meter.update([-60, -20, -60])
         heights, peaks = meter.update([-60, -20, -60])
         self.assertEqual(heights, [0, 12, 0])
         self.assertEqual(peaks[1], 12)
 
     def test_bars_fall_slowly_and_peak_holds(self):
         meter = BarMeter(1, fall=1.0, hold=3, peak_fall=1.0)
-        for _ in range(30):
+        for _ in range(40):
             meter.update([-60])
         meter.update([-20])
+        meter.update([-20])
+        meter.update([-60])  # Mittel der letzten zwei Bilder ist noch laut
         seen = [meter.update([-60]) for _ in range(6)]
-        self.assertEqual([h[0] for h, _ in seen], [11, 10, 9, 8, 7, 6])
-        self.assertEqual([p[0] for _, p in seen], [12, 12, 12, 11, 10, 9])
+        heights = [h[0] for h, _ in seen]
+        peaks = [p[0] for _, p in seen]
+        self.assertEqual([b - a for a, b in zip(heights, heights[1:])], [-1] * 5)
+        self.assertEqual(peaks, [12, 12, 11, 10, 9, 8])  # zwei Bilder stehen, dann sinkt sie
 
     def test_small_signal_is_not_blown_up(self):
         meter = BarMeter(1, min_span_db=18.0, gate_db=0.0)
-        for _ in range(30):
+        for _ in range(40):
             meter.update([-60])
+        meter.update([-51])
         heights, _ = meter.update([-51])  # 9 dB ueber dem Rauschen: halbe Hoehe
         self.assertEqual(heights, [6])
 
@@ -104,6 +110,33 @@ class FakeStream:
 
     def close(self):
         self.events.append("close")
+
+
+class RealNoiseTest(unittest.TestCase):
+    """Echtes Rauschen durch FFT und Meter: einzelne Linien schwanken um 10 dB und mehr."""
+
+    def _run(self, frames, signal=None):
+        rng = np.random.default_rng(7)
+        spectrum, meter = Spectrum(24), BarMeter(24)
+        hop = SAMPLE_RATE // 30  # 30 Bilder je Sekunde, die Fenster ueberlappen wie am Pi
+        noise = rng.normal(0, 0.005, FFT_SIZE + hop * frames).astype(np.float32)  # ~ -46 dBFS
+        lit = []
+        for i in range(frames):
+            x = noise[i * hop:i * hop + FFT_SIZE]
+            if signal is not None and i >= frames - 10:
+                x = x + signal
+            heights, _ = meter.update(spectrum.levels_db(x))
+            lit.append(sum(heights))
+        return lit, heights
+
+    def test_steady_noise_stays_dark(self):
+        lit, _ = self._run(1800)  # eine Minute
+        self.assertEqual(sum(lit), 0, [v for v in lit if v])
+
+    def test_quiet_tone_over_noise_shows(self):
+        _, heights = self._run(300, sine(1000.0, amp=0.03))
+        self.assertGreaterEqual(max(heights), 8)
+        self.assertEqual(sorted(heights)[-4], 0)  # nur das Band des Tons und Nachbarn
 
 
 class MicRingTest(unittest.TestCase):

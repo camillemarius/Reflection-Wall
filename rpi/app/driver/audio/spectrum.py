@@ -65,27 +65,38 @@ def rms_db(samples) -> float:
 class BarMeter:
     """Macht aus dB je Band ruhige Balkenhoehen 0..steps.
 
-    Grundrauschen: je Band die leiseste Stelle, die langsam wieder steigt. Was nur wenig
-    darueber liegt (gate_db), bleibt dunkel; ein stiller Raum zeigt also keine Balken.
+    Rauschen schwankt in einer einzelnen FFT-Linie stark (oft 10 dB und mehr). Darum:
+    Grundrauschen je Band aus einem Mittel ueber etwa drei Sekunden (slow); faellt es, folgt
+    die Grenze sofort, steigt es, nur langsam (floor_rise_db je Bild, 0.3 dB/s). In den ersten
+    warmup Bildern lernt das Meter das Rauschen und zeigt nichts. Angezeigt wird der
+    Mittelwert der letzten zwei Bilder (fast); Rauschspitzen liegen darin hoechstens etwa 7 dB
+    ueber dem Mittel (gemessen, test_audio_spectrum). Erst was gate_db darueber liegt, wird
+    zum Balken; ein stiller Raum bleibt dunkel.
     Verstaerkung: der lauteste Abstand zum Rauschen der letzten Sekunden fuellt die Hoehe; leise
     Musik wird so gross, laute kippt nicht ueber. Unter min_span_db wird nicht weiter verstaerkt.
-    Balken springen sofort hoch und fallen langsam (fall Stufen je Bild). Die Spitze bleibt
-    hold Bilder stehen und sinkt dann um peak_fall je Bild.
+    Balken springen hoch und fallen langsam (fall Stufen je Bild). Die Spitze bleibt hold Bilder
+    stehen und sinkt dann um peak_fall je Bild.
     """
 
-    def __init__(self, bands: int, steps: int = 12, gate_db: float = 4.0,
-                 floor_rise_db: float = 0.005, min_span_db: float = 18.0,
+    def __init__(self, bands: int, steps: int = 12, gate_db: float = 9.0,
+                 floor_rise_db: float = 0.01, slow: float = 0.01, warmup: int = 30,
+                 min_span_db: float = 18.0,
                  span_fall_db: float = 0.08, fall: float = 0.6, hold: int = 15,
                  peak_fall: float = 0.25) -> None:
         self.bands = bands
         self.steps = steps
         self._gate = gate_db
         self._floor_rise = floor_rise_db
+        self._slow_k = slow
+        self._warmup = warmup
+        self._frames = 0
         self._min_span = min_span_db
         self._span_fall = span_fall_db
         self._fall = fall
         self._hold = hold
         self._peak_fall = peak_fall
+        self._fast = None
+        self._slow = None
         self._floor = None
         self._span = min_span_db
         self._shown = [0.0] * bands
@@ -94,11 +105,22 @@ class BarMeter:
 
     def update(self, db) -> tuple:
         """Gibt (Hoehen, Spitzen) zurueck, je eine ganze Zahl 0..steps pro Band."""
-        db = np.asarray(db, dtype=float)
-        if self._floor is None:
-            self._floor = db.copy()
-        self._floor = np.minimum(self._floor + self._floor_rise, db)
-        above = np.maximum(0.0, db - self._floor - self._gate)
+        power = 10.0 ** (np.asarray(db, dtype=float) / 10.0)
+        if self._fast is None:
+            self._fast, self._slow = power.copy(), power.copy()
+        prev, self._fast = self._fast, power
+        self._frames += 1
+        # Anfangs echter Durchschnitt aller Bilder, danach gleitend (etwa drei Sekunden)
+        k = max(self._slow_k, 1.0 / self._frames)
+        self._slow = self._slow + k * (power - self._slow)
+        fast_db = 10.0 * np.log10((prev + power) / 2.0 + EPS)
+        slow_db = 10.0 * np.log10(self._slow + EPS)
+        if self._frames <= self._warmup:  # erst das Rauschen kennenlernen, dann anzeigen
+            self._floor = slow_db
+            above = np.zeros_like(slow_db)
+        else:
+            self._floor = np.minimum(self._floor + self._floor_rise, slow_db)
+            above = np.maximum(0.0, fast_db - self._floor - self._gate)
         self._span = max(self._min_span, float(above.max()), self._span - self._span_fall)
         target = np.minimum(1.0, above / self._span) * self.steps
         heights, peaks = [], []

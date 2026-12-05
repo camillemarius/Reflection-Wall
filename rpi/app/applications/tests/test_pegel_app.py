@@ -58,7 +58,7 @@ class FakeMic:
     def latest(self):
         self.calls += 1
         t = np.arange(4096) / 44100
-        amp = 0.5 if self.loud and self.calls > 3 else 0.0005
+        amp = 0.5 if self.loud and self.calls > 35 else 0.0005  # erst Rauschen lernen
         return (amp * np.sin(2 * np.pi * 1000 * t)).astype(np.float32)
 
     def close(self):
@@ -107,8 +107,8 @@ class PegelAppTest(unittest.TestCase):
     def test_shows_bars_and_closes_the_mic_on_bt4(self):
         mic = FakeMic()
         freed = []
-        app = PegelApp(mic_factory=lambda: mic, free_mic=lambda: freed.append(1), clock=Clock())
-        result, display = run(app, Buttons([None] * 40 + [BT4]))
+        app = PegelApp(mic_factory=lambda: mic, free_mic=lambda: freed.append(1), clock=Clock(), fps=1000)
+        result, display = run(app, Buttons([None] * 300 + [BT4]))
         self.assertEqual(result, "back")
         self.assertTrue(mic.closed)
         self.assertEqual(freed, [1])
@@ -117,7 +117,7 @@ class PegelAppTest(unittest.TestCase):
 
     def test_bt5_cycles_through_the_three_views(self):
         mic = FakeMic()
-        app = PegelApp(mic_factory=lambda: mic, clock=Clock())
+        app = PegelApp(mic_factory=lambda: mic, clock=Clock(), fps=1000)
         script = [None, None, BT5, None, None, BT5, None, None, BT5, None, BT4]
         result, display = run(app, Buttons(script))
         self.assertEqual(result, "back")
@@ -127,7 +127,7 @@ class PegelAppTest(unittest.TestCase):
 
     def test_missing_mic_shows_a_message(self):
         mic = FakeMic(fail=True)
-        result, display = run(PegelApp(mic_factory=lambda: mic, clock=Clock()), Buttons([BT4]))
+        result, display = run(PegelApp(mic_factory=lambda: mic, clock=Clock(), fps=1000), Buttons([BT4]))
         self.assertEqual(result, "back")
         self.assertEqual(display.lines[-1], ["KEIN MIKROFON", "BT4 ZURUECK"])
 
@@ -139,12 +139,12 @@ class PegelAppTest(unittest.TestCase):
                 touched.append(1)
                 super().touch()
 
-        loud = PegelApp(mic_factory=lambda: FakeMic(loud=True), clock=Clock())
-        run(loud, Buttons([None] * 60 + [BT4]), Spy())
+        loud = PegelApp(mic_factory=lambda: FakeMic(loud=True), clock=Clock(), fps=1000)
+        run(loud, Buttons([None] * 300 + [BT4]), Spy())
         count_loud = len(touched)
         touched.clear()
-        quiet = PegelApp(mic_factory=lambda: FakeMic(loud=False), clock=Clock())
-        run(quiet, Buttons([None] * 60 + [BT4]), Spy())
+        quiet = PegelApp(mic_factory=lambda: FakeMic(loud=False), clock=Clock(), fps=1000)
+        run(quiet, Buttons([None] * 300 + [BT4]), Spy())
         self.assertGreater(count_loud, len(touched))
         self.assertLessEqual(len(touched), 1)  # nur der Druck auf BT4
 
