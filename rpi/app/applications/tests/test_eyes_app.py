@@ -103,11 +103,14 @@ class FaceTest(unittest.TestCase):
             self.assertTrue(all(0 <= m <= 0xFFFF for m in cells))
 
     def test_pupil_moves_and_eyes_are_where_they_should_be(self):
-        left, right = face("offen", px=0), face("offen", px=3)
+        left, right = face("offen", px=0), face("offen", px=2)
         self.assertNotEqual(left, right)
         for c0 in ea.EYES:
-            self.assertTrue(left[1 * 24 + c0 + 1] & ea.PUPIL == ea.PUPIL)
-            self.assertTrue(right[1 * 24 + c0 + 4] & ea.PUPIL == ea.PUPIL)
+            for row in (1, 2):
+                self.assertTrue(left[row * 24 + c0 + 1] & ea.PUPIL == ea.PUPIL)
+                self.assertTrue(left[row * 24 + c0 + 2] & ea.PUPIL == ea.PUPIL)
+                self.assertTrue(right[row * 24 + c0 + 4] & ea.PUPIL == ea.PUPIL)
+            self.assertTrue(left[24 + c0 + 2] & ea.DPB)  # Lichtpunkt
 
     def test_happy_eyes_bob_with_the_beat(self):
         self.assertNotEqual(face("gluecklich", phase=0.2), face("gluecklich", phase=0.7))
@@ -150,13 +153,13 @@ class EyesAppTest(unittest.TestCase):
 
     def test_bored_after_a_minute_of_nothing(self):
         display, _ = play(70.0)
-        lids = {tuple(face("muede", px=p)) for p in range(4)}
+        lids = {tuple(face("muede", px=p)) for p in range(3)}
         late = [t for t, c in display.shown if tuple(c) in lids]
         self.assertTrue(late and late[0] >= ea.BORED_AFTER_S)
 
     def test_bt5_winks(self):
         display, _ = play(8.0, script={4.0: BT5})
-        winks = {tuple(face("zwinkern", px=p)) for p in range(4)}
+        winks = {tuple(face("zwinkern", px=p)) for p in range(3)}
         self.assertTrue(any(tuple(c) in winks and 4.0 <= t <= 4.7 for t, c in display.shown))
 
 

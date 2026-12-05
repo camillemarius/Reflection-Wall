@@ -15,7 +15,7 @@ from typing import Callable
 
 from app.driver.display.ascii_map import ASCII_16SEG
 from app.driver.display.segments import (
-    A, B, C, COLS, D1, D2, E, F, G1, G2, H, I, J, K, L, M, new_buffer,
+    A, B, C, COLS, D1, D2, DPB, E, F, G1, G2, H, I, J, K, L, M, new_buffer,
 )
 from app.driver.display.text_layout import ROWS
 from app.ui.app_host import StopApp
@@ -24,7 +24,7 @@ from app.ui.buttons import BT5
 log = logging.getLogger(__name__)
 
 FPS = 20
-EYES = (4, 14)               # linke Spalte jedes Auges; das Auge selbst sind die vier daneben
+EYES = (2, 15)               # linke Spalte jedes Auges (6 Stellen breit)
 PUPIL = B | C | E | F | G1 | G2 | H | I | J | K | L | M  # dichter Block
 SMALL = G1 | G2 | I | L      # kleine Pupille (erschrocken)
 SLASH, BACKSLASH = K | J, H | M
@@ -50,37 +50,49 @@ def _put(b, row, col, mask):
 
 
 def _outline(b, c0, top=0):
-    """Rahmen des Auges; top=1: das obere Lid haengt eine Zeile tiefer."""
+    """Ovales Auge in den Spalten c0..c0+5; top=1: das obere Lid haengt eine Zeile tiefer."""
+    _put(b, top, c0, SLASH)
+    _put(b, top, c0 + 5, BACKSLASH)
     for c in range(c0 + 1, c0 + 5):
         _put(b, top, c, A)
         _put(b, 3, c, D1 | D2)
-    for r in range(top, 4):
-        _put(b, r, c0 + 1, F | E)
-        _put(b, r, c0 + 4, B | C)
+    for r in range(top + 1, 3):
+        _put(b, r, c0, E | F)
+        _put(b, r, c0 + 5, B | C)
+    _put(b, 3, c0, BACKSLASH)
+    _put(b, 3, c0 + 5, SLASH)
 
 
 def open_eye(b, c0, px, top=0, small=False):
-    """Offenes Auge; px = Spalte der Pupille 0..3."""
+    """Offenes Auge; px = Lage der Pupille 0 (links) .. 2 (rechts), die Pupille ist 2 breit."""
     _outline(b, c0, top)
-    col = c0 + 1 + max(0, min(3, px))
+    if small:  # erschrocken: kleine Pupille in der Mitte
+        _put(b, 1 + top, c0 + 2, G2 | M)
+        _put(b, 1 + top, c0 + 3, G1 | K)
+        return
+    col = c0 + 1 + max(0, min(2, px))
     for r in ((2,) if top else (1, 2)):
-        _put(b, r, col, SMALL if small else PUPIL)
+        _put(b, r, col, PUPIL)
+        _put(b, r, col + 1, PUPIL)
+    _put(b, 2 if top else 1, col + 1, DPB)     # Lichtpunkt
 
 
 def closed_eye(b, c0):
-    """Zu, als laechelnde Linie: \\ _ _ /"""
-    _put(b, 1, c0 + 1, BACKSLASH)
-    _put(b, 2, c0 + 2, A)
-    _put(b, 2, c0 + 3, A)
-    _put(b, 1, c0 + 4, SLASH)
+    """Zu, als laechelnder Bogen."""
+    _put(b, 1, c0, BACKSLASH)
+    for c in range(c0 + 1, c0 + 5):
+        _put(b, 2, c, A)
+    _put(b, 1, c0 + 5, SLASH)
 
 
 def happy_eye(b, c0, up=0):
-    """^ ; up=1 hebt das Auge eine Zeile (Wippen im Takt)."""
-    _put(b, 2 - up, c0 + 1, SLASH)
-    _put(b, 1 - up, c0 + 2, SLASH)
-    _put(b, 1 - up, c0 + 3, BACKSLASH)
-    _put(b, 2 - up, c0 + 4, BACKSLASH)
+    """Gluecklicher Bogen; up=1 hebt das Auge eine Zeile (Wippen im Takt)."""
+    _put(b, 2 - up, c0, SLASH)
+    _put(b, 1 - up, c0 + 1, SLASH)
+    _put(b, 1 - up, c0 + 2, A)
+    _put(b, 1 - up, c0 + 3, A)
+    _put(b, 1 - up, c0 + 4, BACKSLASH)
+    _put(b, 2 - up, c0 + 5, BACKSLASH)
 
 
 def face(kind: str, px: int = 1, phase: float = 0.0, z: int = 0) -> list:
@@ -92,7 +104,7 @@ def face(kind: str, px: int = 1, phase: float = 0.0, z: int = 0) -> list:
         elif kind == "muede":
             open_eye(b, c0, px, top=1)
         elif kind == "schreck":
-            open_eye(b, c0, 1 + i, small=True)  # beide schauen erschrocken zur Mitte
+            open_eye(b, c0, 1, small=True)
         elif kind == "gluecklich":
             happy_eye(b, c0, 1 if phase < 0.5 else 0)
         elif kind == "zwinkern" and i == 1:
@@ -104,7 +116,7 @@ def face(kind: str, px: int = 1, phase: float = 0.0, z: int = 0) -> list:
     if kind == "schlaf":  # Z steigen rechts auf, oben kleiner
         for k in range(2):
             row = 3 - ((z + 2 * k) % 4)
-            _put(b, row, 21 + k, ASCII_16SEG["Z"])
+            _put(b, row, 22 + k, ASCII_16SEG["Z"])
     return b
 
 
@@ -157,7 +169,7 @@ class EyesApp:
         mode, since = "wach", now - WAKE_S          # wach, schlaf, aufwachen
         absent_since = None
         last_event = now
-        px, target, next_look = 1.5, 1.5, now + 1.0
+        px, target, next_look = 1.0, 1.0, now + 1.0
         next_blink = now + rng.uniform(2.0, 5.0)
         startle_until = wink_until = 0.0
         shown = None
@@ -196,9 +208,9 @@ class EyesApp:
 
             # Wohin schauen, wann blinzeln?
             if now >= next_look:
-                target = rng.choice((0, 1, 1.5, 2, 3))
+                target = rng.choice((0, 1, 1, 2))
                 next_look = now + rng.uniform(1.5, 4.0)
-            px += max(-0.25, min(0.25, target - px))
+            px += max(-0.2, min(0.2, target - px))
             blinking = now >= next_blink
             if now >= next_blink + BLINK_S:
                 next_blink = now + rng.uniform(2.5, 7.0)

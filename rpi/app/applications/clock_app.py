@@ -1,13 +1,21 @@
 # applications/clock_app.py
-# UHR: die Zeit als Satz (Wortuhr), darunter Wochentag, Datum und die genaue Zeit.
-#   ES IST VIERTEL NACH
-#   DREI
-#
-#   SA 5.12.          15:16
+# UHR: die Zeit in riesigen Ziffern ueber alle vier Zeilen, aus Segmenten gebaut wie eine
+# grosse Siebensegment-Anzeige (Owner 2026-12-05: "einfach die Zahl in gross ... ohne Datum").
+# Der Doppelpunkt blinkt im Sekundentakt. BT5 wechselt zur Wortuhr (ES IST VIERTEL NACH DREI).
 import datetime
 from typing import Callable
 
+from app.driver.display.segments import A, B, C, COLS, D1, D2, E, F, G1, G2, new_buffer
 from app.driver.display.text_layout import CHARS_PER_ROW, wrap
+from app.ui.buttons import BT5
+
+# Grosse Ziffer: 4 Stellen breit, 4 Zeilen hoch. a oben, b/c rechts, d unten, e/f links, g Mitte
+DIGIT_SEGS = {
+    "0": "abcdef", "1": "bc", "2": "abged", "3": "abgcd", "4": "fgbc", "5": "afgcd",
+    "6": "afgedc", "7": "abc", "8": "abcdefg", "9": "abcdfg",
+}
+DIGIT_COLS = (2, 7, 14, 19)   # vier Ziffern; der Doppelpunkt steht in Spalte 12
+COLON_COL = 12
 
 HOURS = ("ZWOELF", "EINS", "ZWEI", "DREI", "VIER", "FUENF", "SECHS", "SIEBEN", "ACHT", "NEUN",
          "ZEHN", "ELF")
@@ -42,18 +50,63 @@ def clock_lines(now: datetime.datetime) -> list:
     return top + [left + " " * max(1, CHARS_PER_ROW - len(left) - len(right) - 1) + right]
 
 
+def _put(b, row, col, mask):
+    if 0 <= row < 4 and 0 <= col < COLS:
+        b[row * COLS + col] |= mask
+
+
+def big_digit(b, x, ch):
+    """Ziffer ch mit der linken Kante in Spalte x (Spalten x..x+3)."""
+    segs = DIGIT_SEGS.get(ch, "")
+    for col in range(x, x + 4):
+        if "a" in segs:
+            _put(b, 0, col, A)
+        if "g" in segs:
+            _put(b, 1, col, D1 | D2)       # Mitte: zwischen Zeile 1 und 2
+        if "d" in segs:
+            _put(b, 3, col, D1 | D2)
+    for rows, left, right in (((0, 1), "f", "b"), ((2, 3), "e", "c")):
+        for row in rows:
+            if left in segs:
+                _put(b, row, x, E | F)
+            if right in segs:
+                _put(b, row, x + 3, B | C)
+
+
+def big_time(now: datetime.datetime, colon: bool = True) -> list:
+    """HH:MM in riesigen Ziffern; eine fuehrende Null der Stunde bleibt leer."""
+    b = new_buffer()
+    text = f"{now.hour:2d}{now.minute:02d}"
+    for x, ch in zip(DIGIT_COLS, text):
+        big_digit(b, x, ch)
+    if colon:  # zwei kleine Quadrate, ueber und unter der Mitte
+        _put(b, 1, COLON_COL, G1 | G2 | E | C | D1 | D2)
+        _put(b, 2, COLON_COL, A | F | B | G1 | G2)
+    return b
+
+
 class ClockApp:
     name = "UHR"
-    hint = ""   # keine Tasten ausser BT4
+    hint = "BT5 IN WORTEN"
 
     def __init__(self, now: Callable[[], datetime.datetime] = datetime.datetime.now) -> None:
         self._now = now
 
     def run(self, ctx) -> None:
         shown = None
+        in_words = False
         while True:
-            lines = clock_lines(self._now())
-            if lines != shown:
-                ctx.display.show_lines(lines)
-                shown = lines
-            ctx.wait_button(timeout=1.0)
+            now = self._now()
+            if in_words:
+                rows, _ = wrap(words(now))
+                frame = ("lines", tuple(r.rstrip() for r in rows))
+            else:
+                frame = ("cells", tuple(big_time(now, colon=now.second % 2 == 0)))
+            if frame != shown:
+                if frame[0] == "lines":
+                    ctx.display.show_lines(list(frame[1]))
+                else:
+                    ctx.display.show_cells(list(frame[1]))
+                shown = frame
+            if ctx.wait_button(timeout=0.25) == BT5:
+                in_words = not in_words

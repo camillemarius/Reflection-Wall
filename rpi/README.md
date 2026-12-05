@@ -31,7 +31,7 @@ Oben stehen nur fünf Punkte, die Anwendungen liegen in Gruppen:
 | NACHDENKEN | REFLECTION, GEDANKEN, CHAT, QUIZ |
 | MUSIK | TANZ 3D, LAUTSTAERKE, STIMMGERAET |
 | SPIELEN | SPIEL, AUGEN, ANIMATIONEN, STRICHMAENNCHEN, RADAR |
-| UHR | Wortuhr (ES IST VIERTEL NACH DREI), Datum und Zeit |
+| UHR | Die Zeit in riesigen Ziffern über alle vier Zeilen, der Doppelpunkt blinkt; BT5 wechselt zur Wortuhr (ES IST VIERTEL NACH DREI) |
 | EINSTELLUNGEN | THEMA AENDERN, RADAR EINRICHTEN |
 
 Überall gleich: BT6 weiter, BT5 wählen, BT4 zurück. Beim Start einer Anwendung zeigt die Wand 2 s ihren Namen und ihre Tasten (eine Taste überspringt das, BT4 bricht ab). Bleibt das Menü 90 s unberührt, läuft ein Ruhebild: abwechselnd UHR und AUGEN, jede Minute wechselnd; eine Taste führt zurück ins Menü.
