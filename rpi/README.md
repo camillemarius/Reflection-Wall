@@ -31,6 +31,7 @@ Im PC-Modus stehen die Ziffern 6, 5 und 4 für diese Tasten.
 | REFLECTION | Ein Gedanke zum Thema aus `thema_hand.txt`. BT5 holt den nächsten, er baut auf dem vorigen auf. Beim Rechnen zählt die Wand Sekunden und Tokens, BT4 bricht ab. Nichts wird gespeichert. | `applications/reflection_app.py` |
 | RADAR | Radar-Anzeige mit dem HLK LD2410S, nur an der Wand | `applications/radar_app.py` |
 | STRICHMAENNCHEN | Strichmännchen-Animation | `applications/stickman_app.py` |
+| LAUTSTAERKE | Balkenanzeige wie an Partys: Das Mikrofon hört mit, eine FFT zerlegt den Ton in Frequenzbänder, jedes Band ist ein Balken. BT5 wechselt SPEKTRUM (24 Bänder), SPIEGEL (Bässe in der Mitte) und PEGEL (Gesamtlautstärke). Ein stiller Raum bleibt dunkel, lauter Ton zählt als Aktivität. | `applications/pegel_app.py` |
 | EINSTELLUNGEN | THEMA AENDERN und RADAR EINRICHTEN (kommt später) | `applications/settings_apps.py` |
 
 Beim ersten Eintritt in CHAT lädt das Programm das Modell für die Spracherkennung. Dabei zeigt die Wand `MIKROFON WIRD VORBEREITET`. Danach bleibt das Modell geladen, bis REFLECTION das RAM für das grosse Modell braucht.
@@ -42,6 +43,8 @@ Stürzt eine Anwendung ab, zeigt die Wand `FEHLER IN <NAME>` und `BT4 ZURUECK`. 
 Die alten Anwendungen, die mit Enter im Terminal liefen, gibt es nicht mehr. Dazu gehören `VoiceAssistant`, `QuizGame`, `Reflection` und die alten Klassen `Radar` und `Stickman`. Die Dateien `prompt.py` und `prompt_template.py` in `applications/ReflectionAI` bleiben als Vorlage für Teil 3b.
 
 ## Automatisches Aus
+
+Mit `START_APP=LAUTSTAERKE` (oder einem anderen Menüpunkt) in `.env` läuft dieser Punkt beim Start sofort, BT4 führt danach ins Menü. Leer oder unbekannt: das Menü wie immer.
 
 Der Schalter `AUTO_AUS_MINUTEN` steht in `.env`. Der Wert 0 schaltet das automatische Aus aus. Das ist die Voreinstellung. Ein Wert wie 15 schaltet die Wand nach 15 Minuten ohne Aktivität aus.
 

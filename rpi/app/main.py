@@ -70,6 +70,9 @@ class RadarPcPlaceholder:
             ctx.wait_button()
 
 
+START_APP_ENV = "START_APP"  # Menuepunkt, der beim Start sofort laeuft (leer: Menue)
+
+
 def build_apps(config_dir, radar_app=None, radar_setup_app=None):
     """Hauptmenue und Einstellungen in der Reihenfolge der Spezifikation."""
     chat = ChatApp(free_ram=quote_ai.unload)
@@ -107,7 +110,7 @@ def run_wall(display, buttons, activity, stop_event, link=None, radar_factory=No
     apps, settings = build_apps(config_dir, radar_factory() if radar_factory else None,
                                 radar_setup_factory() if radar_setup_factory else None)
     shell = Shell(display, buttons, apps, settings, activity, stop_event,
-                  display_released=display_released)
+                  display_released=display_released, start_app=os.environ.get(START_APP_ENV))
     own = None  # eigener Dispatcher, nur ohne den von main()
     if dispatcher is None and link is not None:
         own = LinkDispatcher(link, buttons, activity, stop_event, shell.display_released,

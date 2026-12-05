@@ -16,8 +16,12 @@ _STOPPED = -2
 class Shell:
     def __init__(self, display, buttons, apps: Sequence[App], settings: Sequence[App],
                  activity, stop_event: StopSignal,
-                 display_released: Optional[threading.Event] = None) -> None:
+                 display_released: Optional[threading.Event] = None,
+                 start_app: Optional[str] = None) -> None:
         self._display = display
+        # Name eines Menuepunkts, der beim Start einmal sofort laeuft (START_APP in .env);
+        # danach, oder bei einem unbekannten Namen, gilt das Menue wie immer.
+        self._start_app = (start_app or "").strip().upper() or None
         self._buttons = buttons
         self._apps = list(apps)
         self._settings = list(settings)
@@ -68,6 +72,13 @@ class Shell:
     def _run(self) -> str:
         main = Menu([app.name for app in self._apps] + [SETTINGS_NAME])
         settings_index = len(self._apps)
+        for index, app in enumerate(self._apps):
+            if app.name == self._start_app:
+                main.select(index)
+                reason = self._launch(app)
+                if reason:
+                    return reason
+                break
         while True:
             choice = self._choose(main, allow_back=False)
             if choice == _STOPPED:
