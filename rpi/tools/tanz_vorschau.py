@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.applications import dance_routines as r  # noqa: E402
 from app.applications.dance_app import HINT, SUB, put_fig  # noqa: E402
-from app.applications.dance_scenes import SCENES, WITH_DANCER  # noqa: E402
+from app.applications.dance_scenes import SCENE_LEN, SCENES, Stage  # noqa: E402
 from app.driver.display.segments import new_buffer  # noqa: E402
 from app.driver.display.cells import lines_to_cells  # noqa: E402
 
@@ -31,7 +31,9 @@ def style_data(style: str, frames: list, index: dict) -> dict:
     show = r.MusicShow(seed=SEED)
     show.set_style(style)
     ticks = []
-    for h in range(r.GREET + NUMBERS * r.PHRASE):
+    show.entries(NUMBERS)
+    total = show.entries(NUMBERS)[-1][0] + show.entries(NUMBERS)[-1][5]
+    for h in range(r.GREET + total):
         for q in range(SUB):
             key = ",".join("%04x" % m for m in show.frame(h, q))
             if key not in index:
@@ -39,10 +41,9 @@ def style_data(style: str, frames: list, index: dict) -> dict:
                 frames.append(key)
             ticks.append(index[key])
     numbers = []
-    for n in range(NUMBERS):
-        move, variant, _, before, place = show.routine_at(n * r.PHRASE)
-        numbers.append({"bewegung": move, "variante": variant,
-                        "platz": {6: "links", 12: "Mitte", 18: "rechts"}[place],
+    for start, move, variant, before, place, length in show.entries(NUMBERS):
+        numbers.append({"start": start, "laenge": length, "bewegung": move, "variante": variant,
+                        "platz": {6: "links", 12: "Mitte", 18: "rechts"}.get(place, "neben der Buehne"),
                         "geht": before != place})
     return {"ticks": ticks, "nummern": numbers, "bpm": TEMPO[style]}
 
@@ -69,19 +70,18 @@ def move_data(frames, index) -> dict:
             put_fig(sheet, 1 + 3 * i, p)
         styles = [s for s, moves in r.STYLES.items() if name in moves]
         out[name] = {"loop": loop, "sheet": _add(sheet, frames, index), "stile": styles}
-    for name, scene in SCENES.items():  # Zwischenspiele: eine ganze Nummer, in Vierteln
+    for name, scene in SCENES.items():  # Zwischenspiele: eine ganze Szene, in Vierteln
         ticks = []
-        for k in range(r.PHRASE):
+        for k in range(SCENE_LEN):
             for q in range(SUB):
                 b = new_buffer()
-                dancer = None
-                if name in WITH_DANCER:
-                    def dancer(buf, col, beat=k >> 1):
-                        put_fig(buf, col, r.MOVES["grund"][beat % 8])
-                scene(b, k, q, dancer)
+
+                def dance(buf, col, beat=k >> 1):
+                    put_fig(buf, col, r.MOVES["grund"][beat % 8])
+                scene(b, k, q, Stage(place=r.HOME, dance=dance))
                 ticks.append(_add(b, frames, index))
         out["Zwischenspiel: " + name] = {"loop": ticks[::8], "ticks": ticks,
-                                         "sheet": ticks[4 * SUB], "stile": ["alle"]}
+                                         "sheet": ticks[16 * SUB], "stile": ["alle"]}
     return out
 
 
@@ -211,8 +211,10 @@ function frame(now){
  else draw(FR[st.ticks[Math.min(st.ticks.length-1, Math.floor(pos*sub))]] || FR[DATA.warten]);
  const h=Math.floor(pos), info=document.getElementById('info');
  if(h<DATA.greet) info.textContent='Begrüssung: er winkt';
- else { const n=Math.floor((h-DATA.greet)/DATA.phrase), x=st.nummern[n%st.nummern.length];
-  info.textContent=`Nummer ${n+1}: ${x.bewegung}, ${x.variante}, Platz ${x.platz}${x.geht?' (geht hin)':''} · Schlag ${Math.floor(((h-DATA.greet)%DATA.phrase)/2)+1} von 8`; }
+ else { const t=h-DATA.greet; let n=0; while(n+1<st.nummern.length && st.nummern[n+1].start<=t) n++;
+  const x=st.nummern[n], beat=Math.floor((t-x.start)/2)+1, of=x.laenge/2;
+  info.textContent = x.bewegung.startsWith('szene:') ? `Nummer ${n+1}: Zwischenspiel ${x.bewegung.slice(6)} · Schlag ${beat} von ${of}`
+   : `Nummer ${n+1}: ${x.bewegung}, ${x.variante}, Platz ${x.platz}${x.geht?' (geht hin)':''} · Schlag ${beat} von ${of}`; }
  requestAnimationFrame(loop);
 }
 function fail(e){ const i=document.getElementById('info'); i.style.color='#ff6b5e'; i.textContent='Fehler in der Vorschau: '+(e&&e.message||e); }

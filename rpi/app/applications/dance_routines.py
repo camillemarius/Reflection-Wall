@@ -15,7 +15,7 @@
 #   ROCK   ab 122 BPM mit wenig Bass: Kicks, Headbangen, springen, Arme hoch, Windmuehle,
 #          Charleston, Bizeps
 from app.applications.dance_app import CHOREO, FULL, Pz, _hash, _walk, put_fig
-from app.applications.dance_scenes import SCENES, WITH_DANCER
+from app.applications.dance_scenes import END_COL, SCENE_LEN, SCENES, Stage
 from app.driver.display.segments import new_buffer
 
 PHRASE = 16          # Halbtakte je Nummer (acht Schlaege)
@@ -123,11 +123,16 @@ def pose_in(move: str, variant: str, beat: int):
 
 
 class MusicShow:
-    """Plant die Nummern beim ersten Abruf: einmal gewaehlt, bleibt eine Nummer, wie sie ist."""
+    """Plant die Nummern beim ersten Abruf: einmal gewaehlt, bleibt eine Nummer, wie sie ist.
+
+    Ein Eintrag im Plan: (Start-Halbtakt, Bewegung, Variante, Platz vorher, Platz, Laenge).
+    Eine Nummer dauert PHRASE Halbtakte, ein Zwischenspiel SCENE_LEN; danach steht er dort,
+    wo die Szene ihn laesst (END_COL), und geht in der naechsten Nummer an seinen Platz.
+    """
 
     def __init__(self, seed: int = 0) -> None:
         self._seed = seed
-        self._plan = []  # (Start-Halbtakt, Bewegung, Variante, Platz vorher, Platz)
+        self._plan = []
         self.style = "POP"
 
     def set_style(self, style: str) -> None:
@@ -137,7 +142,7 @@ class MusicShow:
     def _roll(self, salt: int, number: int) -> float:
         return _hash(self._seed + salt, number)
 
-    def _choose(self, number: int):
+    def _choose(self, number: int, start: int):
         # die letzten zwei Bewegungen (Zwischenspiele zaehlen nicht)
         recent = [e[1] for e in self._plan if not e[1].startswith("szene:")][-2:]
         here = self._plan[-1][4] if self._plan else HOME
@@ -149,20 +154,39 @@ class MusicShow:
         if number > 0 and not prev_scene and self._roll(19, number) < SCENE_SHARE:
             scenes = [n for n in SCENES if "szene:" + n not in last_scenes]
             scene = scenes[int(self._roll(23, number) * len(scenes)) % len(scenes)]
-            return (number * PHRASE, "szene:" + scene, move, here, here)  # er tanzt move dazu
+            # er tanzt move dazu, wo die Szene ihn tanzen laesst
+            return (start, "szene:" + scene, move, here, END_COL[scene](here), SCENE_LEN)
         variant = VARIANTS[int(self._roll(11, number) * len(VARIANTS)) % len(VARIANTS)]
         place = here
-        if self._roll(13, number) < 1 / 3:  # etwa jede dritte Nummer: an einen anderen Platz
+        if here not in PLACES or self._roll(13, number) < 1 / 3:
+            # nach einer Szene immer, sonst etwa jede dritte Nummer: an einen anderen Platz
             others = [p for p in PLACES if p != here]
             place = others[int(self._roll(17, number) * len(others)) % len(others)]
-        return (number * PHRASE, move, variant, here, place)
+        return (start, move, variant, here, place, PHRASE)
+
+    def _entry(self, h: int):
+        while not self._plan or self._plan[-1][0] + self._plan[-1][5] <= h:
+            start = self._plan[-1][0] + self._plan[-1][5] if self._plan else 0
+            self._plan.append(self._choose(len(self._plan), start))
+        lo, hi = 0, len(self._plan) - 1
+        while lo < hi:  # der letzte Eintrag, der spaetestens bei h beginnt
+            mid = (lo + hi + 1) // 2
+            if self._plan[mid][0] <= h:
+                lo = mid
+            else:
+                hi = mid - 1
+        return self._plan[lo]
+
+    def entries(self, count: int) -> list:
+        """Die ersten count Eintraege des Plans (fuer Tests und die Vorschau)."""
+        while len(self._plan) < count:
+            last = self._plan[-1] if self._plan else None
+            self._entry(last[0] + last[5] if last else 0)
+        return self._plan[:count]
 
     def routine_at(self, h: int):
-        """(Bewegung, Variante, Halbtakt in der Nummer, Platz vorher, Platz) nach der Begruessung."""
-        number = h // PHRASE
-        while len(self._plan) <= number:
-            self._plan.append(self._choose(len(self._plan)))
-        start, move, variant, before, place = self._plan[number]
+        """(Bewegung, Variante, Halbtakt darin, Platz vorher, Platz) nach der Begruessung."""
+        start, move, variant, before, place, _ = self._entry(h)
         return move, variant, h - start, before, place
 
     def frame(self, h: int, q: int = 0) -> list:
@@ -172,22 +196,25 @@ class MusicShow:
             return b
         move, variant, k, before, place = self.routine_at(h - GREET)
         if move.startswith("szene:"):
-            name = move[6:]
-            dancer = None
-            if name in WITH_DANCER:
-                def dancer(buf, col, beat=k >> 1, mv=variant):
-                    put_fig(buf, col, pose_in(mv, "normal", beat))
-            SCENES[name](b, k, q, dancer)
+            def dance(buf, col, beat=k >> 1, mv=variant):
+                put_fig(buf, col, pose_in(mv, "normal", beat))
+            SCENES[move[6:]](b, k, q, Stage(place=before, dance=dance))
             return b
-        if before != place and k < WALK_HT:
-            col = round(before + (place - before) * (k + q / 4 + 1) / (WALK_HT + 1))
+        steps = walk_ht(before, place)
+        if before != place and k < steps:
+            col = round(before + (place - before) * (k + q / 4 + 1) / (steps + 1))
             _walk(b, col, k, place > before)
             return b
-        put_fig(b, place, pose_in(move, variant, k >> 1))
+        put_fig(b, place, pose_in(move, variant, (k - (steps if before != place else 0)) >> 1))
         return b
 
     def levels(self, h: int, q: int = 0) -> tuple:
         return FULL
+
+
+def walk_ht(before: int, place: int) -> int:
+    """So viele Halbtakte geht er: etwa zwei Spalten je Halbtakt, mindestens WALK_HT."""
+    return min(PHRASE - 4, max(WALK_HT, -(-abs(place - before) // 2)))
 
 
 def waiting_frame() -> list:
