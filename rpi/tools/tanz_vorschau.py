@@ -84,6 +84,7 @@ PAGE = r"""<!DOCTYPE html>
 <div class="bar">
  <button id="music" class="on">Musik läuft</button>
  <button id="restart">Von vorn (BT5)</button>
+ <button id="zoom">Ausschnitt</button>
  <label>Tempo <input id="bpm" type="range" min="80" max="160" step="1"><span id="bpmv"></span> BPM</label>
 </div>
 <div id="info"></div>
@@ -93,7 +94,8 @@ const DATA = __DATA__;
 const A=1<<5,B=1<<1,C=1<<15,D1=1<<10,D2=1<<13,E=1<<9,F=1<<7,G1=1<<8,G2=1<<0,H=1<<6,I=1<<4,J=1<<3,K=1<<11,L=1<<12,M=1<<14,DPB=1<<2;
 const COLS=24, ROWS=4, N=96, BW=1.8, BH=2.4, GW=1.0, GH=1.5, SL=0.18, GAPX=0.072, GAPY=0.576, PAD=0.7;
 const GX0=(BW-(GW+SL*GH))/2-0.05, GY0=(BH-GH)/2, PX=BW+GAPX, PY=BH+GAPY;
-const WW=COLS*BW+(COLS-1)*GAPX, WH=ROWS*BH+(ROWS-1)*GAPY;
+let C0=0, CN=COLS;  // gezeigte Spalten: ganze Wand oder Ausschnitt um den Taenzer
+const WH=ROWS*BH+(ROWS-1)*GAPY; const ww=()=>CN*BW+(CN-1)*GAPX;
 const sl=(x,y)=>[x+SL*(GH-y),y];
 const SEGDEF=[[A,0,0,.5,0,0],[A,.5,0,1,0,0],[B,1,0,1,.75,0],[C,1,.75,1,1.5,0],[D1,0,1.5,.5,1.5,0],[D2,.5,1.5,1,1.5,0],
  [E,0,.75,0,1.5,0],[F,0,0,0,.75,0],[G1,0,.75,.5,.75,0],[G2,.5,.75,1,.75,0],[I,.5,0,.5,.75,0],[L,.5,.75,.5,1.5,0],
@@ -110,19 +112,21 @@ const SHAPES=SEGDEF.map(([bit,x1,y1,x2,y2,diag])=>{
 const FR=DATA.frames.map(s=>s.split(',').map(x=>parseInt(x,16)));
 const cv=document.getElementById('wall'), ctx=cv.getContext('2d'); let S=1, pts=[];
 function layout(){
- const w=cv.clientWidth||900, h=w*(WH+2*PAD)/(WW+2*PAD), dpr=Math.min(devicePixelRatio||1,2);
- cv.style.height=h+'px'; cv.width=Math.round(w*dpr); cv.height=Math.round(h*dpr); S=cv.width/(WW+2*PAD);
- pts=[]; for(let i=0;i<N;i++){const c=i%COLS,r=Math.floor(i/COLS),ox=PAD+c*PX+GX0,oy=PAD+r*PY+GY0;
+ const w=cv.clientWidth, h=w*(WH+2*PAD)/(ww()+2*PAD), dpr=Math.min(window.devicePixelRatio||1,2);
+ if(w<50) return;  // noch keine Breite: die Schleife versucht es beim naechsten Bild wieder
+ const hh=Math.round(h)+'px'; if(cv.style.height!==hh) cv.style.height=hh; cv.width=Math.round(w*dpr); cv.height=Math.round(h*dpr); S=cv.width/(ww()+2*PAD);
+ pts=[]; for(let i=0;i<N;i++){const c=i%COLS-C0,r=Math.floor(i/COLS),ox=PAD+c*PX+GX0,oy=PAD+r*PY+GY0;
   pts.push(SHAPES.map(s=>s.poly.map(([x,y])=>[(ox+x)*S,(oy+y)*S])));}
  draw(current);
 }
 function path(c,i,m){ for(let k=0;k<16;k++){ if(m===null||(m&SHAPES[k].bit)){const p=pts[i][k]; c.moveTo(p[0][0],p[0][1]); for(let j=1;j<p.length;j++) c.lineTo(p[j][0],p[j][1]); c.closePath();}}}
 let current=FR[DATA.warten];
 function draw(cells){
- current=cells; ctx.fillStyle='#1a1d20'; ctx.fillRect(0,0,cv.width,cv.height);
- for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++){ctx.fillStyle='#08090a'; ctx.fillRect((PAD+c*PX)*S,(PAD+r*PY)*S,BW*S,BH*S);}
- ctx.beginPath(); for(let i=0;i<N;i++) path(ctx,i,null); ctx.fillStyle='rgba(205,210,214,0.08)'; ctx.fill();
- ctx.beginPath(); for(let i=0;i<N;i++) if(cells[i]) path(ctx,i,cells[i]);
+ current=cells; if(!pts.length) return; ctx.fillStyle='#1a1d20'; ctx.fillRect(0,0,cv.width,cv.height);
+ const vis=i=>{const c=i%COLS; return c>=C0&&c<C0+CN;};
+ for(let r=0;r<ROWS;r++) for(let c=0;c<CN;c++){ctx.fillStyle='#08090a'; ctx.fillRect((PAD+c*PX)*S,(PAD+r*PY)*S,BW*S,BH*S);}
+ ctx.beginPath(); for(let i=0;i<N;i++) if(vis(i)) path(ctx,i,null); ctx.fillStyle='rgba(205,210,214,0.08)'; ctx.fill();
+ ctx.beginPath(); for(let i=0;i<N;i++) if(cells[i]&&vis(i)) path(ctx,i,cells[i]);
  ctx.save(); ctx.fillStyle='#ff2b1c'; ctx.shadowColor='#ff2b1c'; ctx.shadowBlur=S*0.5; ctx.fill(); ctx.restore();
 }
 let style='POP', pos=0, music=true, hintUntil=0, last=performance.now();
@@ -134,21 +138,32 @@ function sync(){ for(const b of stylesBar.children) b.classList.toggle('on', b.d
 bpm.oninput=sync;
 document.getElementById('music').onclick=()=>{ music=!music; if(!music) hintUntil=performance.now()+3000; sync(); };
 document.getElementById('restart').onclick=()=>{ pos=0; };
+document.getElementById('zoom').onclick=e=>{ const z=CN===COLS; C0=z?4:0; CN=z?16:COLS;
+ e.target.classList.toggle('on',z); e.target.textContent=z?'Ganze Wand':'Ausschnitt'; laidOut=-1; };
+if((window.innerWidth||1000)<700){ C0=4; CN=16; const z=document.getElementById('zoom'); z.classList.add('on'); z.textContent='Ganze Wand'; }
 bpm.value=DATA.styles[style].bpm; sync();
 function frame(now){
- const dt=(now-last)/1000; last=now; const st=DATA.styles[style], sub=DATA.sub;
+ // Manche Handys melden im ersten Bild eine Zeit vor dem Start: nie rueckwaerts, nie grosse Spruenge
+ const dt=Math.min(0.25, Math.max(0, (now-last)/1000)); last=now; const st=DATA.styles[style], sub=DATA.sub;
  if(music) pos+=dt*bpm.value/30;
  const total=st.ticks.length/sub, loopStart=DATA.greet;
+ if(!(pos>=0)) pos=0;
  if(pos>=total) pos=loopStart+(pos-loopStart)%(total-loopStart);
  if(!music && now<hintUntil){ draw(FR[DATA.frage]); }
- else draw(FR[st.ticks[Math.floor(pos*sub)]]);
+ else draw(FR[st.ticks[Math.min(st.ticks.length-1, Math.floor(pos*sub))]] || FR[DATA.warten]);
  const h=Math.floor(pos), info=document.getElementById('info');
  if(h<DATA.greet) info.textContent='Begrüssung: er winkt';
  else { const n=Math.floor((h-DATA.greet)/DATA.phrase), x=st.nummern[n%st.nummern.length];
   info.textContent=`Nummer ${n+1}: ${x.bewegung}, ${x.variante}, Platz ${x.platz}${x.geht?' (geht hin)':''} · Schlag ${Math.floor(((h-DATA.greet)%DATA.phrase)/2)+1} von 8`; }
- requestAnimationFrame(frame);
+ requestAnimationFrame(loop);
 }
-addEventListener('resize', layout); layout(); requestAnimationFrame(frame);
+function fail(e){ const i=document.getElementById('info'); i.style.color='#ff6b5e'; i.textContent='Fehler in der Vorschau: '+(e&&e.message||e); }
+addEventListener('error', ev=>fail(ev.error||ev.message));
+let laidOut=-1;
+function loop(now){ try{
+ const w=cv.clientWidth; if(w>=50 && w!==laidOut){ laidOut=w; layout(); }  // Breite neu? dann neu aufbauen
+ frame(now); }catch(e){ fail(e); } }
+requestAnimationFrame(loop);
 </script></body></html>
 """
 
