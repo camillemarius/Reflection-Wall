@@ -5,7 +5,7 @@
 import datetime
 from typing import Callable
 
-from app.driver.display.segments import A, B, C, COLS, D1, D2, E, F, G1, G2, new_buffer
+from app.driver.display.segments import A, B, C, COLS, D1, D2, E, F, G1, G2, I, L, new_buffer
 from app.driver.display.text_layout import CHARS_PER_ROW, wrap
 from app.ui.buttons import BT5
 
@@ -58,21 +58,23 @@ def _put(b, row, col, mask):
 
 
 def big_digit(b, x, ch):
-    """Ziffer ch mit der linken Kante in Spalte x (Spalten x..x+DIGIT_W-1)."""
+    """Ziffer ch, fett (Owner 5.12.: "in bold"): die senkrechten Striche doppelt, die Mitte
+    doppelt; oben und unten einfach, damit sich keine Linien kreuzen. Linke Kante in Spalte x."""
     segs = DIGIT_SEGS.get(ch, "")
     for col in range(x, x + DIGIT_W):
         if "a" in segs:
-            _put(b, 0, col, A)
+            _put(b, 0, col, A)                    # oben
         if "g" in segs:
-            _put(b, 1, col, D1 | D2)       # Mitte: zwischen Zeile 1 und 2
+            _put(b, 1, col, D1 | D2)              # Mitte: unten in Zeile 1 und oben in Zeile 2
+            _put(b, 2, col, A)
         if "d" in segs:
-            _put(b, 3, col, D1 | D2)
+            _put(b, 3, col, D1 | D2)              # unten
     for rows, left, right in (((0, 1), "f", "b"), ((2, 3), "e", "c")):
         for row in rows:
             if left in segs:
-                _put(b, row, x, E | F)
+                _put(b, row, x, E | F | I | L)
             if right in segs:
-                _put(b, row, x + DIGIT_W - 1, B | C)
+                _put(b, row, x + DIGIT_W - 1, B | C | I | L)
 
 
 def big_time(now: datetime.datetime, colon: bool = True) -> list:
