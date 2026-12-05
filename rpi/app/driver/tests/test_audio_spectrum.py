@@ -74,7 +74,7 @@ class BarMeterTest(unittest.TestCase):
         self.assertEqual(peaks[1], 12)
 
     def test_bars_fall_slowly_and_peak_holds(self):
-        meter = BarMeter(1, fall=1.0, hold=3, peak_fall=1.0)
+        meter = BarMeter(1, attack=1.0, fall=1.0, hold=3, peak_fall=1.0)
         for _ in range(40):
             meter.update([-60])
         meter.update([-20])
@@ -87,7 +87,7 @@ class BarMeterTest(unittest.TestCase):
         self.assertEqual(peaks, [12, 12, 11, 10, 9, 8])  # zwei Bilder stehen, dann sinkt sie
 
     def test_small_signal_is_not_blown_up(self):
-        meter = BarMeter(1, min_span_db=18.0, gate_db=0.0)
+        meter = BarMeter(1, attack=1.0, min_span_db=18.0, gate_db=0.0)
         for _ in range(40):
             meter.update([-60])
         meter.update([-51])

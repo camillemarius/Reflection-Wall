@@ -117,7 +117,7 @@ class PegelApp:
 
     def _show(self, ctx, mic, mode: str) -> None:
         if mode == "PEGEL":
-            meter = BarMeter(1, steps=LANES, fall=3.0, peak_fall=1.0)
+            meter = BarMeter(1, steps=LANES, fall=1.2, peak_fall=0.5)
             spectrum = None
         else:
             bands = COLS if mode == "SPEKTRUM" else COLS // 2
