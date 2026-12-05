@@ -350,7 +350,7 @@ class BuildAppsTest(unittest.TestCase):
         apps, settings = app_main.build_apps("cfg")
         self.assertEqual([a.name for a in apps],
                          ["CHAT", "QUIZ", "REFLECTION", "RADAR", "STRICHMAENNCHEN", "TANZ 3D",
-                          "ANIMATIONEN", "SPIEL"])
+                          "ANIMATIONEN", "SPIEL", "LAUTSTAERKE"])
         self.assertEqual([a.name for a in settings], ["THEMA AENDERN", "RADAR EINRICHTEN"])
 
     def test_radar_app_is_taken_from_argument(self):
