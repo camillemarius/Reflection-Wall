@@ -15,6 +15,7 @@
 #   ROCK   ab 122 BPM mit wenig Bass: Kicks, Headbangen, springen, Arme hoch, Windmuehle,
 #          Charleston, Bizeps
 from app.applications.dance_app import CHOREO, FULL, Pz, _hash, _walk, put_fig
+from app.applications.dance_scenes import SCENES, WITH_DANCER
 from app.driver.display.segments import new_buffer
 
 PHRASE = 16          # Halbtakte je Nummer (acht Schlaege)
@@ -23,6 +24,7 @@ WALK_HT = 4          # so lange geht er an einen neuen Platz (zwei Schlaege)
 PLACES = (6, 12, 18)
 HOME = 12
 WAIT_POSE = Pz("F", "down", "down", "stand")
+SCENE_SHARE = 0.25   # etwa jede vierte Nummer ist ein Zwischenspiel (Flugzeug, Haus, Herz, ...)
 BASS_CLUB = 1.3      # Bass je Frequenzlinie / Mittel; ab hier gilt schnelle Musik als CLUB
                      # (an der Wand: Lied mit wenig Bass 1.1, kraeftige Bassdrum 1.4 bis 1.6)
 
@@ -136,10 +138,18 @@ class MusicShow:
         return _hash(self._seed + salt, number)
 
     def _choose(self, number: int):
-        recent = [entry[1] for entry in self._plan[-2:]]  # die letzten zwei Bewegungen
+        # die letzten zwei Bewegungen (Zwischenspiele zaehlen nicht)
+        recent = [e[1] for e in self._plan if not e[1].startswith("szene:")][-2:]
         here = self._plan[-1][4] if self._plan else HOME
         moves = [m for m in STYLES[self.style] if m not in recent] or list(STYLES[self.style])
         move = moves[int(self._roll(7, number) * len(moves)) % len(moves)]
+        # Zwischenspiel: nie zweimal hintereinander, dieselbe Szene nicht in den letzten vier
+        last_scenes = [e[1] for e in self._plan[-4:] if e[1].startswith("szene:")]
+        prev_scene = bool(self._plan) and self._plan[-1][1].startswith("szene:")
+        if number > 0 and not prev_scene and self._roll(19, number) < SCENE_SHARE:
+            scenes = [n for n in SCENES if "szene:" + n not in last_scenes]
+            scene = scenes[int(self._roll(23, number) * len(scenes)) % len(scenes)]
+            return (number * PHRASE, "szene:" + scene, move, here, here)  # er tanzt move dazu
         variant = VARIANTS[int(self._roll(11, number) * len(VARIANTS)) % len(VARIANTS)]
         place = here
         if self._roll(13, number) < 1 / 3:  # etwa jede dritte Nummer: an einen anderen Platz
@@ -161,6 +171,14 @@ class MusicShow:
             put_fig(b, HOME, Pz("F", "down", "wave" if h % 2 else "upout", "stand"))
             return b
         move, variant, k, before, place = self.routine_at(h - GREET)
+        if move.startswith("szene:"):
+            name = move[6:]
+            dancer = None
+            if name in WITH_DANCER:
+                def dancer(buf, col, beat=k >> 1, mv=variant):
+                    put_fig(buf, col, pose_in(mv, "normal", beat))
+            SCENES[name](b, k, q, dancer)
+            return b
         if before != place and k < WALK_HT:
             col = round(before + (place - before) * (k + q / 4 + 1) / (WALK_HT + 1))
             _walk(b, col, k, place > before)

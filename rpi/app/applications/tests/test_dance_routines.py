@@ -47,20 +47,25 @@ class MusicShowTest(unittest.TestCase):
         self.assertEqual(heads(show.frame(0)), [12])
         self.assertNotEqual(show.frame(0), show.frame(1))  # die Hand winkt
 
-    def test_always_exactly_one_dancer(self):
+    def test_never_more_than_one_dancer_and_one_outside_scenes(self):
         for style in r.STYLES:
             show = r.MusicShow(seed=5)
             show.set_style(style)
             for h in range(0, 800):
+                scene = h >= r.GREET and show.routine_at(h - r.GREET)[0].startswith("szene:")
                 for q in range(4):
                     cells = show.frame(h, q)
                     self.assertEqual(len(cells), 96)
-                    self.assertEqual(len(heads(cells)), 1, (style, h, q))
+                    if scene:
+                        self.assertLessEqual(len(heads(cells)), 1, (style, h, q))
+                    else:
+                        self.assertEqual(len(heads(cells)), 1, (style, h, q))
 
     def test_moves_change_and_he_moves_around(self):
         show = r.MusicShow(seed=2)
         show.set_style("POP")
-        numbers = [show.routine_at(n * r.PHRASE) for n in range(60)]
+        numbers = [n for n in (show.routine_at(n * r.PHRASE) for n in range(80))
+                   if not n[0].startswith("szene:")]
         moves = [n[0] for n in numbers]
         for a, b, c in zip(moves, moves[1:], moves[2:]):
             self.assertNotIn(c, (a, b))

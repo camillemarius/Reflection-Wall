@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.applications import dance_routines as r  # noqa: E402
 from app.applications.dance_app import HINT, SUB, put_fig  # noqa: E402
+from app.applications.dance_scenes import SCENES, WITH_DANCER  # noqa: E402
 from app.driver.display.segments import new_buffer  # noqa: E402
 from app.driver.display.cells import lines_to_cells  # noqa: E402
 
@@ -68,6 +69,19 @@ def move_data(frames, index) -> dict:
             put_fig(sheet, 1 + 3 * i, p)
         styles = [s for s, moves in r.STYLES.items() if name in moves]
         out[name] = {"loop": loop, "sheet": _add(sheet, frames, index), "stile": styles}
+    for name, scene in SCENES.items():  # Zwischenspiele: eine ganze Nummer, in Vierteln
+        ticks = []
+        for k in range(r.PHRASE):
+            for q in range(SUB):
+                b = new_buffer()
+                dancer = None
+                if name in WITH_DANCER:
+                    def dancer(buf, col, beat=k >> 1):
+                        put_fig(buf, col, r.MOVES["grund"][beat % 8])
+                scene(b, k, q, dancer)
+                ticks.append(_add(b, frames, index))
+        out["Zwischenspiel: " + name] = {"loop": ticks[::8], "ticks": ticks,
+                                         "sheet": ticks[4 * SUB], "stile": ["alle"]}
     return out
 
 
@@ -189,7 +203,7 @@ function frame(now){
  if(!(pos>=0)) pos=0;
  if(pos>=total) pos=loopStart+(pos-loopStart)%(total-loopStart);
  if(single){ const m=DATA.moves[single], beat=Math.floor(pos/2)%8;
-  draw(FR[sheet? m.sheet : m.loop[beat]]);
+  draw(FR[sheet? m.sheet : m.ticks ? m.ticks[Math.floor(pos*sub)%m.ticks.length] : m.loop[beat]]);
   document.getElementById('info').textContent = sheet ? `${single}: alle 8 Posen von links nach rechts (Schlag 1 bis 8)`
    : `${single}: Schlag ${beat+1} von 8 · Stile: ${m.stile.join(', ')}`;
   requestAnimationFrame(loop); return; }
