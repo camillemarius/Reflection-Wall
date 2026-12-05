@@ -24,6 +24,9 @@ PREFER_BPM = 116.0
 # stillen Raum sprang das Tempo (86, 92, 100, 104, 115). Die Klarheit allein taugt darum nicht.
 STEADY_S = 3.0         # so lange schaut die Erkennung zurueck
 STEADY_TOL = 0.03      # gleiches Tempo: hoechstens 3 % vom Median
+TRUST_TOL = 0.015      # nachgefuehrt wird nur mit Schaetzungen so nahe am ruhigen Tempo (echte
+                       # Musik an der Wand: +-0.5 BPM; ein Ausreisser auf 123 BPM verschob sonst
+                       # den Schlag um ein Fuenftel)
 STEADY_ON = 0.6        # Anteil gleicher Schaetzungen, ab dem Musik gilt ...
 STEADY_OFF = 0.35      # ... und unter dem sie endet
 CLARITY_ON = 0.18      # mittlere Klarheit fuer den Start: echte Musik an der Wand ~0.25,
@@ -33,7 +36,7 @@ HOLD_S = 6.0           # so lange gilt Musik nach dem letzten guten Befund noch 
 LOUDER_DB = 6.0    # Musik ist mindestens so viel lauter als die Ruhe im Raum ...
 LOUD_DB = -35.0    # ... oder ohnehin so laut (dBFS), auch wenn sie schon beim Start lief
 LEVEL_S = 4.0      # Lautstaerke: mittlere Energie der letzten Sekunden
-FLOOR_RISE_DB = 0.025  # je Schaetzung (4 je Sekunde): die Ruhe darf langsam lauter werden
+FLOOR_RISE_DB = 0.01   # je Schaetzung (4 je Sekunde): die Ruhe darf langsam lauter werden
 MIN_BEAT_S = 3.0   # so viel Ton braucht es mindestens fuer eine Schaetzung
 UPDATE_S = 0.25
 MAX_HZ = 8000.0
@@ -69,6 +72,9 @@ class BeatTracker:
         self._recent = -120.0
         self._bass_share = 0.0
         self._history = deque(maxlen=int(STEADY_S / UPDATE_S))
+        self._share = 0.0
+        self._mean_clarity = 0.0
+        self._good = None  # (BPM, Zeit eines Schlags), zuletzt sicher erkannt
         self._steady_bpm = None
         self._last_good = 0.0
         self._last_t = None
@@ -104,12 +110,12 @@ class BeatTracker:
             last_t = self._last_t
         loud = self._loud(levels)
         raw = float(env.sum() - (BASS_WEIGHT - 1.0) * low.sum())  # env zaehlt den Bass dreifach
-        self._bass_share = float(low.sum()) / raw if raw > 0 else 0.0
+        # Bass je Frequenzlinie im Vergleich zum Mittel aller Linien (1 = gleich viel)
+        lines_all, lines_bass = self._top - 1, self._bass
+        self._bass_share = (float(low.sum()) / lines_bass) / (raw / lines_all) if raw > 0 else 0.0
         est = self._estimate(env, low, last_t)
         self._decide(est, loud, now)
-        if self._music and self._steady_bpm is not None:
-            est = (self._steady_bpm, est[1], est[2])  # das ruhige Tempo der letzten Sekunden
-        self._cached = est
+        self._cached = self._trusted(est)
         self._cached_at = now
         return self._with_phase(self._cached, now)
 
@@ -125,13 +131,32 @@ class BeatTracker:
             self._steady_bpm = float(np.mean(same)) if same else None
         mean_clarity = float(np.mean([c for _, c in self._history])) if self._history else 0.0
         good = share >= STEADY_ON and mean_clarity >= CLARITY_ON
+        self._share, self._mean_clarity = share, mean_clarity
         if not self._music:
             if good and loud:
                 self._music, self._last_good = True, now
-        elif share >= STEADY_OFF and mean_clarity >= CLARITY_KEEP:
+                self._good = None
+        elif (share >= STEADY_OFF and mean_clarity >= CLARITY_KEEP) or loud:
+            # Laeuft es laut weiter, ist es noch Musik, auch wenn der Beat gerade schwach ist
+            # (an der Wand 5.12.: Strophe mit Klarheit 0, die Figuren blieben stehen)
             self._last_good = now
         elif now - self._last_good > HOLD_S:
             self._music = False
+
+    def _trusted(self, est):
+        """Mit Musik: nur Schaetzungen nahe am ruhigen Tempo uebernehmen; sonst laeuft der
+        zuletzt sichere Takt weiter (Tempo und Schlag), statt auf 141 BPM zu springen."""
+        if not self._music:
+            return est
+        bpm, beat_t, clarity = est
+        steady = self._steady_bpm
+        if (beat_t is not None and steady is not None and self._share >= STEADY_ON
+                and self._mean_clarity >= CLARITY_KEEP and clarity >= CLARITY_ON
+                and abs(bpm / steady - 1.0) <= TRUST_TOL):
+            self._good = (steady, beat_t)
+        elif self._good is None:
+            self._good = (steady or bpm, beat_t)
+        return (self._good[0], self._good[1], clarity)
 
     def _with_phase(self, est, now) -> BeatState:
         bpm, beat_t, clarity = est

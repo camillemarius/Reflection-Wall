@@ -20,7 +20,8 @@ WAVE_HT = 8          # Begruessung: so lange winkt der in der Mitte
 EIN_TANZ = 19        # ab hier tanzen beim Einmarsch alle (wie dance_app.EIN_TANZ)
 GREET = WAVE_HT + EIN_TANZ
 WAIT_POSE = Pz("F", "down", "down", "stand")
-BASS_CLUB = 0.30     # Anteil des Basses am neuen Klang, ab dem schnelle Musik als CLUB gilt
+BASS_CLUB = 1.3      # Bass je Frequenzlinie / Mittel; ab hier gilt schnelle Musik als CLUB
+                     # (an der Wand: Lied mit wenig Bass 1.1, kraeftige Bassdrum 1.4 bis 1.6)
 
 
 def _rep(*poses):

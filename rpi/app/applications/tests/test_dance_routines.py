@@ -15,8 +15,8 @@ class StyleTest(unittest.TestCase):
     def test_style_from_tempo_and_bass(self):
         self.assertEqual(r.style_for(85, 0.5), "RUHIG")
         self.assertEqual(r.style_for(110, 0.1), "POP")
-        self.assertEqual(r.style_for(128, 0.45), "CLUB")
-        self.assertEqual(r.style_for(140, 0.1), "ROCK")
+        self.assertEqual(r.style_for(128, 1.5), "CLUB")
+        self.assertEqual(r.style_for(140, 1.1), "ROCK")
 
     def test_every_style_uses_known_moves(self):
         for moves in r.STYLES.values():

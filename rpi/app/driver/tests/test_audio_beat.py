@@ -114,6 +114,29 @@ class BeatTrackerTest(unittest.TestCase):
         late = [b for t, m, b in seen if t > 16.0 + 7.0]
         self.assertTrue(all(abs(b - 105) < 1.5 for b in late), late[:5])
 
+    def test_loud_part_without_clear_beat_keeps_tempo_and_beat(self):
+        # Wie an der Wand: in einer Strophe ist der Beat kaum zu hoeren, die Musik laeuft laut weiter
+        rng = np.random.default_rng(21)
+        n = int(8 * SR)
+        t = np.arange(n) / SR
+        pad = (0.08 * np.sin(2 * np.pi * 220 * t) * (1 + 0.3 * np.sin(2 * np.pi * 0.7 * t))
+               + rng.normal(0, 0.02, n)).astype(np.float32)
+        x = np.concatenate([quiet(2), music(120, secs=10.0, offset=0.1), pad, quiet(10, seed=5)])
+        tracker = BeatTracker(clock=lambda: 0.0)
+        seen = []
+        for k in range(len(x) // BLOCK):
+            now = (k + 1) * BLOCK / SR
+            tracker.feed(x[k * BLOCK:(k + 1) * BLOCK], t=now)
+            if k % 11 == 0:
+                seen.append((now, tracker.state(now)))
+        during = [(now, st) for now, st in seen if 12.5 <= now <= 20.0]
+        self.assertTrue(all(st.music for _, st in during))
+        self.assertTrue(all(abs(st.bpm - 120) < 1.5 for _, st in during))
+        for now, st in during:  # der Schlag laeuft im alten Raster weiter
+            true = ((now - 2.0 - 0.1) * 2) % 1
+            self.assertLess(abs(((st.phase - true + 0.5) % 1) - 0.5), 0.15, now)
+        self.assertFalse(seen[-1][1].music)  # in der Stille danach endet es
+
     def test_bass_only(self):
         state, now = track(music(120, hat=False))
         self.assertLess(abs(state.bpm - 120), 1.0)
