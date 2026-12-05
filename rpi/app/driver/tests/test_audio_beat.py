@@ -28,13 +28,21 @@ def music(bpm, secs=10.0, offset=0.1, seed=0, noise=0.01, hat=True):
     return x.astype(np.float32)
 
 
-def track(x):
-    tracker = BeatTracker(clock=lambda: 0.0)
+def track(x, tracker=None):
+    """Wie die Tanz-App: Bloecke einspeisen und laufend (alle 0,25 s) nachfragen."""
+    tracker = tracker or BeatTracker(clock=lambda: 0.0)
     blocks = len(x) // BLOCK
     for k in range(blocks):
-        tracker.feed(x[k * BLOCK:(k + 1) * BLOCK], t=(k + 1) * BLOCK / SR)
+        t = (k + 1) * BLOCK / SR
+        tracker.feed(x[k * BLOCK:(k + 1) * BLOCK], t=t)
+        if k % 11 == 0:
+            tracker.state(t)
     now = blocks * BLOCK / SR
     return tracker.state(now), now
+
+
+def quiet(secs, seed=3):
+    return np.random.default_rng(seed).normal(0, 0.005, int(secs * SR)).astype(np.float32)
 
 
 def phase_error(state, now, bpm, offset):
@@ -50,6 +58,43 @@ class BeatTrackerTest(unittest.TestCase):
                 self.assertTrue(state.music, bpm)
                 self.assertLess(abs(state.bpm - bpm), 1.0, (bpm, state.bpm))
                 self.assertLess(abs(phase_error(state, now, bpm, offset)), 0.1, bpm)
+
+    def test_quiet_background_music_with_wobbly_clarity(self):
+        # Wie an der Wand: Musik leise im Hintergrund (etwa -36 dBFS), Raumrauschen, Gespraech
+        rng = np.random.default_rng(11)
+        song = music(118, secs=14.0, noise=0.0) * 0.12
+        song = song + rng.normal(0, 0.006, len(song)).astype(np.float32)
+        for start in np.sort(rng.uniform(0, 13.5, 12)):  # jemand spricht dazwischen
+            i = int(start * SR)
+            song[i:i + int(0.2 * SR)] += rng.normal(0, 0.03, int(0.2 * SR)).astype(np.float32)
+        state, _ = track(np.concatenate([quiet(4), song]))
+        self.assertTrue(state.music)
+        self.assertLess(abs(state.bpm - 118), 1.5)
+
+    def test_talking_is_no_music(self):
+        rng = np.random.default_rng(12)
+        x = quiet(16)
+        for start in np.sort(rng.uniform(4, 15.5, 40)):  # lautes, unregelmaessiges Sprechen
+            i = int(start * SR)
+            x[i:i + int(0.25 * SR)] += rng.normal(0, 0.05, int(0.25 * SR)).astype(np.float32)
+        tracker = BeatTracker(clock=lambda: 0.0)
+        for k in range(len(x) // BLOCK):
+            t = (k + 1) * BLOCK / SR
+            tracker.feed(x[k * BLOCK:(k + 1) * BLOCK], t=t)
+            if k % 11 == 0:
+                self.assertFalse(tracker.state(t).music, round(t, 1))
+
+    def test_music_keeps_going_through_a_short_quiet_bar(self):
+        x = np.concatenate([quiet(3), music(120, secs=10.0), quiet(2), music(120, secs=4.0, offset=0.1)])
+        tracker = BeatTracker(clock=lambda: 0.0)
+        seen = []
+        for k in range(len(x) // BLOCK):
+            t = (k + 1) * BLOCK / SR
+            tracker.feed(x[k * BLOCK:(k + 1) * BLOCK], t=t)
+            if k % 11 == 0:
+                seen.append((t, tracker.state(t).music))
+        self.assertTrue(any(m for t, m in seen if t < 13.0))
+        self.assertTrue(all(m for t, m in seen if 12.0 <= t <= 17.0))  # zwei leise Sekunden
 
     def test_bass_only(self):
         state, now = track(music(120, hat=False))
@@ -124,11 +169,16 @@ class BeatListenerTest(unittest.TestCase):
             def close(self):
                 self.closed = True
 
-        listener = BeatListener(ring_factory=Ring)
+        now = [0.0]
+        listener = BeatListener(ring_factory=Ring,
+                                tracker=BeatTracker(clock=lambda: now[0]))
         listener.start()
         x = music(120)
         for k in range(len(x) // BLOCK):
+            now[0] = (k + 1) * BLOCK / SR
             rings[0].on_block(x[k * BLOCK:(k + 1) * BLOCK])
+            if k % 11 == 0:
+                listener.state()
         self.assertTrue(listener.state().music)
         listener.close()
         self.assertTrue(rings[0].closed)

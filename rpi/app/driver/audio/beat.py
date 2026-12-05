@@ -19,9 +19,16 @@ BLOCK = 1024
 HISTORY_S = 8.0
 BPM_MIN, BPM_MAX = 80.0, 160.0
 PREFER_BPM = 116.0
-MUSIC_ON = 0.50    # Klarheit des Takts (0..1), ab der Musik gilt ...
-MUSIC_OFF = 0.35   # ... und unter der sie wieder als still gilt (Owner 2026-12-05: 0.30 war zu
-                   # frueh, ein Geraeusch im Raum galt kurz als Musik mit 82 BPM)
+# Musik ist, was ueber Sekunden dasselbe Tempo hat. An der Wand (2026-12-05) sprang die Klarheit
+# bei Musik im Hintergrund zwischen 0.1 und 0.5, das Tempo blieb aber bei 118-119 BPM; im
+# stillen Raum sprang das Tempo (86, 92, 100, 104, 115). Die Klarheit allein taugt darum nicht.
+STEADY_S = 5.0         # so lange schaut die Erkennung zurueck
+STEADY_TOL = 0.03      # gleiches Tempo: hoechstens 3 % vom Median
+STEADY_ON = 0.6        # Anteil gleicher Schaetzungen, ab dem Musik gilt ...
+STEADY_OFF = 0.35      # ... und unter dem sie endet
+CLARITY_ON = 0.18      # mittlere Klarheit fuer den Start: echte Musik an der Wand ~0.25,
+CLARITY_KEEP = 0.12    # Sprechen ~0.10, Rauschen ~0.05; zum Weitertanzen reicht weniger
+HOLD_S = 4.0           # so lange gilt Musik nach dem letzten guten Befund noch (leise Stellen)
 LOUDER_DB = 6.0    # Musik ist mindestens so viel lauter als die Ruhe im Raum ...
 LOUD_DB = -35.0    # ... oder ohnehin so laut (dBFS), auch wenn sie schon beim Start lief
 LEVEL_S = 4.0      # Lautstaerke: mittlere Energie der letzten Sekunden
@@ -58,6 +65,9 @@ class BeatTracker:
         self._levels = deque(maxlen=int(HISTORY_S * self._rate))
         self._floor = None
         self._recent = -120.0
+        self._history = deque(maxlen=int(STEADY_S / UPDATE_S))
+        self._steady_bpm = None
+        self._last_good = 0.0
         self._last_t = None
         self._lock = threading.Lock()
         self._music = False
@@ -90,11 +100,33 @@ class BeatTracker:
             levels = np.array(self._levels, dtype=float)
             last_t = self._last_t
         loud = self._loud(levels)
-        self._cached = self._estimate(env, low, last_t)
-        if not loud:
-            self._music = False
+        est = self._estimate(env, low, last_t)
+        self._decide(est, loud, now)
+        if self._music and self._steady_bpm is not None:
+            est = (self._steady_bpm, est[1], est[2])  # das ruhige Tempo der letzten Sekunden
+        self._cached = est
         self._cached_at = now
         return self._with_phase(self._cached, now)
+
+    def _decide(self, est, loud: bool, now: float) -> None:
+        bpm, beat_t, clarity = est
+        self._history.append((bpm if beat_t is not None else None, clarity))
+        found = [b for b, _ in self._history if b is not None]
+        share, self._steady_bpm = 0.0, None
+        if len(self._history) >= self._history.maxlen // 2 and found:
+            median = float(np.median(found))
+            same = [b for b in found if abs(b / median - 1.0) <= STEADY_TOL]
+            share = len(same) / len(self._history)
+            self._steady_bpm = float(np.mean(same)) if same else None
+        mean_clarity = float(np.mean([c for _, c in self._history])) if self._history else 0.0
+        good = share >= STEADY_ON and mean_clarity >= CLARITY_ON
+        if not self._music:
+            if good and loud:
+                self._music, self._last_good = True, now
+        elif share >= STEADY_OFF and mean_clarity >= CLARITY_KEEP:
+            self._last_good = now
+        elif now - self._last_good > HOLD_S:
+            self._music = False
 
     def _with_phase(self, est, now) -> BeatState:
         bpm, beat_t, clarity = est
@@ -170,22 +202,16 @@ class BeatTracker:
 
     def _estimate(self, env, low, last_t):
         if len(env) < MIN_BEAT_S * self._rate or last_t is None:
-            self._music = False
             return PREFER_BPM, None, 0.0
         n = len(env)
         # Zuerst der Bass allein: dort fehlt die Hi-Hat zwischen den Schlaegen, die sonst ein
         # Tempo im Verhaeltnis 2:3 vortaeuschen kann. Ohne klaren Bass das ganze Spektrum.
         found = self._tempo(low)
-        if found is None or found[1] < MUSIC_ON:
+        if found is None or found[1] < 0.3:  # Bass ohne klaren Takt: das ganze Spektrum
             found = self._tempo(env) or found
         if found is None:
-            self._music = False
             return PREFER_BPM, None, 0.0
         lag, clarity = found
-        if self._music:
-            self._music = clarity >= MUSIC_OFF
-        else:
-            self._music = clarity >= MUSIC_ON
         bpm = 60.0 * self._rate / lag
         # Kamm ueber dem Bass: wo liegen die Schlaege? Versatz p (Kurvenpunkte) vor dem letzten
         comb = low if low.sum() > 0 else env
