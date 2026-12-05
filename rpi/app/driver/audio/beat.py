@@ -49,6 +49,7 @@ class BeatState:
     clarity: float
     level_db: float = -120.0   # mittlere Energie der letzten Sekunden
     floor_db: float = -120.0   # Ruhe im Raum
+    bass: float = 0.0          # Anteil des Basses am neu einsetzenden Klang (0..1)
 
 
 class BeatTracker:
@@ -66,6 +67,7 @@ class BeatTracker:
         self._levels = deque(maxlen=int(HISTORY_S * self._rate))
         self._floor = None
         self._recent = -120.0
+        self._bass_share = 0.0
         self._history = deque(maxlen=int(STEADY_S / UPDATE_S))
         self._steady_bpm = None
         self._last_good = 0.0
@@ -101,6 +103,8 @@ class BeatTracker:
             levels = np.array(self._levels, dtype=float)
             last_t = self._last_t
         loud = self._loud(levels)
+        raw = float(env.sum() - (BASS_WEIGHT - 1.0) * low.sum())  # env zaehlt den Bass dreifach
+        self._bass_share = float(low.sum()) / raw if raw > 0 else 0.0
         est = self._estimate(env, low, last_t)
         self._decide(est, loud, now)
         if self._music and self._steady_bpm is not None:
@@ -133,9 +137,9 @@ class BeatTracker:
         bpm, beat_t, clarity = est
         floor = self._floor if self._floor is not None else -120.0
         if beat_t is None:
-            return BeatState(bpm, 0.0, False, clarity, self._recent, floor)
+            return BeatState(bpm, 0.0, False, clarity, self._recent, floor, self._bass_share)
         phase = ((now - beat_t) * bpm / 60.0) % 1.0
-        return BeatState(bpm, phase, self._music, clarity, self._recent, floor)
+        return BeatState(bpm, phase, self._music, clarity, self._recent, floor, self._bass_share)
 
     def _loud(self, levels) -> bool:
         """Ist es deutlich lauter als die Ruhe im Raum (oder ohnehin laut)?"""

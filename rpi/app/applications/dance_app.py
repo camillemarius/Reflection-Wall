@@ -452,6 +452,16 @@ class DanceApp:
         quiet_since, next_hint = start, start + HINT_AFTER_S
         next_report = start
         last_tick, last_cells, last_levels = None, None, FULL
+        frame_of, levels_of = show_frame, show_levels
+        heard_music = False
+        if beat is not None:
+            # Mit Mikrofon: Tanz zur Musik, ohne Zuschauer (dance_routines)
+            from app.applications.dance_routines import MusicShow, style_for, waiting_frame
+            music_show = MusicShow(seed=int(start * 1000) % 100003)
+            levels_of = music_show.levels
+
+            def frame_of(h, q):
+                return music_show.frame(h, q) if heard_music else waiting_frame()
         try:
             while True:
                 now = self._clock()
@@ -466,7 +476,13 @@ class DanceApp:
                     if state.music:
                         if quiet_since is not None:
                             log.info("Musik erkannt: %.0f BPM (Klarheit %.2f)", state.bpm, state.clarity)
+                            if not heard_music:
+                                heard_music, last_tick = True, None
                         quiet_since = None
+                        style = style_for(state.bpm, state.bass)
+                        if style != music_show.style:
+                            log.info("Tanzstil %s (%.0f BPM, Bass %.2f)", style, state.bpm, state.bass)
+                            music_show.set_style(style)
                         bpm += FOLLOW * (state.bpm - bpm)
                         err = ((state.phase - (pos / 2) % 1.0 + 0.5) % 1.0) - 0.5
                         new_rate = bpm / 30.0 * (1.0 + PULL * err)
@@ -493,11 +509,11 @@ class DanceApp:
                 if tick != last_tick:
                     last_tick = tick
                     h, q = divmod(tick, SUB)
-                    levels = show_levels(h, q)
+                    levels = levels_of(h, q) if heard_music or beat is None else FULL
                     if set_levels and levels != last_levels:
                         set_levels(levels)
                         last_levels = levels
-                    cells = show_frame(h, q)
+                    cells = frame_of(h, q)
                     if q == 0 or cells != last_cells:  # auf jeden Halbtakt ein Bild, dazwischen nur Neues
                         ctx.display.show_cells(cells)
                         last_cells = cells

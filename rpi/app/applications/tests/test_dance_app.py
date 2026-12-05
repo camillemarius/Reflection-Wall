@@ -437,13 +437,14 @@ def play_beat(stop_at, **beat_args):
     buttons = Buttons(clock, None, stop_at)
     ctx = AppContext(display, buttons, Activity(), StopSignal())
     beat = FakeBeat(clock, **beat_args)
+    from app.applications import dance_routines
     ticks_seen = []
-    original = dance.show_frame
+    original = dance_routines.MusicShow.frame
 
-    def spy(h, q=0):
+    def spy(show, h, q=0):
         ticks_seen.append((round(clock.now - 100.0, 6), h, q))
-        return original(h, q)
-    with mock.patch.object(dance, "show_frame", spy):
+        return original(show, h, q)
+    with mock.patch.object(dance_routines.MusicShow, "frame", spy):
         try:
             DanceApp(clock=clock, beat_factory=lambda: beat).run(ctx)
         except StopApp:
@@ -459,7 +460,9 @@ class BeatDanceTest(unittest.TestCase):
         self.assertEqual(len(hints), len(expected))
         for got, want in zip(hints, expected):
             self.assertAlmostEqual(got, want, delta=0.11)
-        self.assertEqual({(h, q) for _, h, q in ticks_seen}, {(0, 0)})  # stehen still
+        self.assertEqual(ticks_seen, [])  # ohne Musik kein Tanz, nur der Wartende
+        from app.applications.dance_routines import waiting_frame
+        self.assertEqual(display.shown[0][1], waiting_frame())
         self.assertTrue(beat.closed)
 
     def test_follows_the_music_onto_its_beat(self):
@@ -479,7 +482,7 @@ class BeatDanceTest(unittest.TestCase):
         display, _, ticks_seen = play_beat(30.0, bpm=120.0, music_from=12.0)
         hints = [round(t - 100.0, 1) for t, lines in display.lines if lines == dance_app.HINT]
         self.assertEqual(hints, [8.0])
-        self.assertTrue(all(h == 0 for t, h, _ in ticks_seen if t < 12.0))
+        self.assertFalse([t for t, _, _ in ticks_seen if t < 12.0])
         self.assertGreater(max(h for _, h, _ in ticks_seen), 20)  # 18 s Musik = 36 Halbtakte
 
     def test_dance_stops_when_the_music_stops(self):
@@ -493,21 +496,33 @@ class BeatDanceTest(unittest.TestCase):
         clock = FakeClock()
         display = LineDisplay(clock)
         ctx = AppContext(display, Buttons(clock, None, 30.0), Activity(), StopSignal())
+        from app.applications import dance_routines
         seen = []
-        original = dance.show_frame
+        original = dance_routines.MusicShow.frame
 
-        def spy(h, q=0):
+        def spy(show, h, q=0):
             seen.append((clock.now - 100.0, h))
-            return original(h, q)
-        with mock.patch.object(dance, "show_frame", spy):
+            return original(show, h, q)
+        with mock.patch.object(dance_routines.MusicShow, "frame", spy):
             with self.assertRaises(StopApp):
                 DanceApp(clock=clock, beat_factory=lambda: Stops(clock, bpm=120.0)).run(ctx)
         after = {h for t, h in seen if t > 16.0}
         self.assertLessEqual(len(after), 1)  # nach dem Ende der Musik: ein stehendes Bild
 
     def test_no_microphone_means_the_old_show(self):
-        display, beat, ticks_seen = play_beat(12.0, fail=True)
+        import app.applications.dance_app as dance
+        seen = []
+        original = dance.show_frame
+
+        def spy(h, q=0):
+            seen.append((h, q))
+            return original(h, q)
+        with mock.patch.object(dance, "show_frame", spy):
+            display, beat, music_ticks = play_beat(12.0, fail=True)
         self.assertEqual(display.lines, [])
-        first = [t for t, h, q in ticks_seen if q == 0][:3]
+        self.assertEqual(music_ticks, [])
+        self.assertGreater(len(seen), 20)  # die alte Show mit festem Tempo
+        clock_ticks = [t for t, _ in display.shown]
+        first = [round(t - 100.0, 6) for t in clock_ticks][:3]
         half = 30 / dance_app.BPM
         self.assertEqual([round(t / half) for t in first], [0, 1, 2])
