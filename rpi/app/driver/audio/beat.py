@@ -300,6 +300,14 @@ class BeatListener:
     def state(self, now=None) -> BeatState:
         return self.tracker.state(now)
 
+    def level_now(self) -> float:
+        """Lautstaerke der letzten Zehntelsekunde in dBFS (fuer schnelle Reaktionen)."""
+        if self._ring is None:
+            return -120.0
+        x = self._ring.latest()
+        x = x - x.mean()
+        return 10.0 * math.log10(float(np.mean(x * x)) + 1e-12)
+
     def close(self) -> None:
         if self._ring is not None:
             self._ring.close()

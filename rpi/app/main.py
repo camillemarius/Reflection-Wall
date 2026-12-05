@@ -12,6 +12,7 @@ from app.applications.animations_app import AnimationsApp
 from app.applications.archive_app import ArchiveApp
 from app.applications.chat_app import ChatApp
 from app.applications.dance_app import DanceApp, default_beat
+from app.applications.eyes_app import EyesApp
 from app.applications.pegel_app import PegelApp
 from app.applications.quiz_app import QuizApp
 from app.applications.radar_app import RadarApp
@@ -90,6 +91,7 @@ def build_apps(config_dir, radar_app=None, radar_setup_app=None):
         RunnerApp(),
         PegelApp(free_mic=chat.release),
         TunerApp(free_mic=chat.release),
+        EyesApp(free_mic=chat.release),
     ]
     settings = [ThemaApp(server_factory=default_server_factory(config_dir)),
                 radar_setup_app if radar_setup_app is not None else RadarSetupPlaceholder()]
