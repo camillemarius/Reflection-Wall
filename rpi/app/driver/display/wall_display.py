@@ -1,7 +1,10 @@
 # display/wall_display.py
 # Wandanzeige: 12 HT16K33-Module (je 8 Stellen), 4 Zeilen zu 3 Modulen.
 import contextlib
+import json
 import logging
+import os
+import time
 from typing import Sequence
 
 from app.driver.display.cells import lines_to_cells, normalize
@@ -26,6 +29,9 @@ def _no_guard():
     yield
 
 
+MITSCHNITT_MAX = 20000
+
+
 class WallDisplay:
     WIDTH = CHARS_PER_ROW
     HEIGHT = ROWS
@@ -39,6 +45,10 @@ class WallDisplay:
         self._canvas = [0] * TOTAL_CELLS
         # Module, deren letzter Versuch scheiterte: gemeldet wird nur der Wechsel
         self._failing: set = set()
+        # Mitschnitt zum Pruefen aus der Ferne: WAND_MITSCHNITT=<Datei> in .env schreibt jedes
+        # gezeigte Bild als JSON-Zeile (Zeit, 96 Muster); nach MITSCHNITT_MAX Bildern ist Schluss.
+        self._record_path = os.environ.get("WAND_MITSCHNITT", "").strip() or None
+        self._recorded = 0
 
     def start(self) -> None:
         if self._bus is None:
@@ -75,9 +85,21 @@ class WallDisplay:
         start = row * CHARS_PER_ROW + col * CHARS_PER_MODULE
         return tuple(masks[start:start + CHARS_PER_MODULE])
 
+    def _record(self, masks: Sequence[int]) -> None:
+        if self._recorded >= MITSCHNITT_MAX:
+            return
+        self._recorded += 1
+        try:
+            with open(self._record_path, "a", encoding="utf-8") as handle:
+                handle.write(json.dumps({"t": round(time.time(), 3), "c": list(masks)}) + "\n")
+        except OSError:
+            self._record_path = None
+
     def show_cells(self, masks: Sequence[int]) -> None:
         if self._bus is None:
             raise RuntimeError("WallDisplay.start() fehlt")
+        if self._record_path:
+            self._record(masks)
         for module, addr in enumerate(MODULE_ADDRESSES):
             cells = self._module_cells(masks, module)
             if cells == self._sent[module]:

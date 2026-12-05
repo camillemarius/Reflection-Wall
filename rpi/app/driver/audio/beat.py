@@ -16,6 +16,7 @@ import numpy as np
 from app.driver.audio.spectrum import SAMPLE_RATE
 
 BLOCK = 1024
+_LAST_FLOOR = None     # Ruhe im Raum, ueber Starts der Anwendung hinweg (dB)
 HISTORY_S = 6.0
 BPM_MIN, BPM_MAX = 80.0, 160.0
 PREFER_BPM = 116.0
@@ -33,7 +34,7 @@ CLARITY_ON = 0.18      # mittlere Klarheit fuer den Start: echte Musik an der Wa
 CLARITY_KEEP = 0.12    # Sprechen ~0.10, Rauschen ~0.05; zum Weitertanzen reicht weniger
 QUIET_DB = 4.0         # die letzte halbe Sekunde hoechstens so viel ueber der Ruhe: still ...
 QUIET_WINDOW_S = 0.5
-PAUSE_S = 0.75         # ... und so lange still: Pause, der Tanz endet (nach etwa 1.25 s Stille)
+PAUSE_S = 1.0          # ... und so lange still: Pause, der Tanz endet (nach etwa 1.5 s Stille)
 HOLD_S = 6.0           # so lange gilt Musik nach dem letzten guten Befund noch (leise Stellen,
                        # Pause zwischen zwei Liedern: an der Wand 12:26 standen die Figuren 16 s)
 LOUDER_DB = 6.0    # Musik ist mindestens so viel lauter als die Ruhe im Raum ...
@@ -199,7 +200,16 @@ class BeatTracker:
         recent = mean_db(levels[-int(LEVEL_S * self._rate):])
         self._recent = recent
         second = mean_db(levels[-int(self._rate):])
-        self._floor = second if self._floor is None else min(self._floor + FLOOR_RISE_DB, second)
+        global _LAST_FLOOR
+        if self._floor is None:
+            self._floor = second if _LAST_FLOOR is None else min(_LAST_FLOOR, second)
+        elif self._music:
+            # Waehrend Musik laeuft, steigt die Ruhe nicht: sonst kroch sie an der Wand von -45
+            # auf -37 dB, und jede leisere Stelle im Lied galt als Pause (5.12., 17:47)
+            self._floor = min(self._floor, second)
+        else:
+            self._floor = min(self._floor + FLOOR_RISE_DB, second)
+        _LAST_FLOOR = self._floor  # bleibt fuer den naechsten Start der Anwendung
         self._loud_now = second >= self._floor + LOUDER_DB or second >= LOUD_DB
         half = mean_db(levels[-int(QUIET_WINDOW_S * self._rate):])
         self._quiet_now = half < self._floor + QUIET_DB and half < LOUD_DB

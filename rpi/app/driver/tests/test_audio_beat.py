@@ -51,6 +51,24 @@ def phase_error(state, now, bpm, offset):
 
 
 class BeatTrackerTest(unittest.TestCase):
+    def setUp(self):
+        import app.driver.audio.beat as beat
+        beat._LAST_FLOOR = None  # jeder Test beginnt ohne gemerkte Ruhe
+
+    def test_quieter_part_of_a_long_song_is_no_pause(self):
+        # Wie an der Wand 17:47: Musik etwa -30 dB, Raum -46 dB; nach einer Minute kommt eine
+        # leisere Stelle (-40 dB). Die Ruhe darf nicht mitgewandert sein: kein Abbruch.
+        loud = music(112, secs=60.0, noise=0.0) * 0.5
+        soft = music(112, secs=4.0, noise=0.0, offset=0.5 * 60 / 112) * 0.15
+        rng = np.random.default_rng(4)
+        x = np.concatenate([quiet(3), loud, soft, loud[:int(4 * SR)]])
+        x = x + rng.normal(0, 0.005, len(x)).astype(np.float32)
+        seen = self.poll(x)
+        start = next(t for t, st in seen if st.music)
+        self.assertTrue(all(st.music for t, st in seen if t > start + 1.0),
+                        [round(t, 1) for t, st in seen if t > start and not st.music][:5])
+        self.assertLess(seen[-1][1].floor_db, -42.0)
+
     def test_tempo_and_beat_position(self):
         for bpm in (90, 100, 116, 128, 140, 155):
             for offset in (0.1, 0.33):
