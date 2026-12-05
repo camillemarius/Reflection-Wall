@@ -17,7 +17,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.applications import dance_routines as r  # noqa: E402
-from app.applications.dance_app import HINT, SUB  # noqa: E402
+from app.applications.dance_app import HINT, SUB, put_fig  # noqa: E402
+from app.driver.display.segments import new_buffer  # noqa: E402
 from app.driver.display.cells import lines_to_cells  # noqa: E402
 
 NUMBERS = 24            # so viele Nummern je Stil (je acht Schlaege)
@@ -45,9 +46,35 @@ def style_data(style: str, frames: list, index: dict) -> dict:
     return {"ticks": ticks, "nummern": numbers, "bpm": TEMPO[style]}
 
 
+def _add(cells, frames, index) -> int:
+    key = ",".join("%04x" % m for m in cells)
+    if key not in index:
+        index[key] = len(frames)
+        frames.append(key)
+    return index[key]
+
+
+def move_data(frames, index) -> dict:
+    """Jede Bewegung einzeln: acht Bilder (ein Schlag je Bild) und alle acht Posen nebeneinander."""
+    out = {}
+    for name, poses in r.MOVES.items():
+        loop = []
+        for p in poses:
+            b = new_buffer()
+            put_fig(b, r.HOME, p)
+            loop.append(_add(b, frames, index))
+        sheet = new_buffer()
+        for i, p in enumerate(poses):
+            put_fig(sheet, 1 + 3 * i, p)
+        styles = [s for s, moves in r.STYLES.items() if name in moves]
+        out[name] = {"loop": loop, "sheet": _add(sheet, frames, index), "stile": styles}
+    return out
+
+
 def build() -> dict:
     frames, index = [], {}
     data = {"styles": {s: style_data(s, frames, index) for s in r.STYLES}}
+    data["moves"] = move_data(frames, index)
     for name, cells in (("warten", r.waiting_frame()), ("frage", lines_to_cells(HINT))):
         key = ",".join("%04x" % m for m in cells)
         if key not in index:
@@ -75,6 +102,7 @@ PAGE = r"""<!DOCTYPE html>
  button.on{background:#ff2b1c;border-color:#ff2b1c;color:#fff}
  label{display:flex;gap:8px;align-items:center}
  input[type=range]{width:180px}
+ select{background:#22262b;color:#d8dde2;border:1px solid #3a4047;border-radius:6px;padding:8px;font:inherit}
  #info{font-variant-numeric:tabular-nums;color:#c4cbd2}
 </style></head><body><main>
 <h1>TANZ 3D zur Musik: Vorschau</h1>
@@ -86,6 +114,10 @@ PAGE = r"""<!DOCTYPE html>
  <button id="restart">Von vorn (BT5)</button>
  <button id="zoom">Ausschnitt</button>
  <label>Tempo <input id="bpm" type="range" min="80" max="160" step="1"><span id="bpmv"></span> BPM</label>
+</div>
+<div class="bar">
+ <label>Bewegung einzeln <select id="move"><option value="">(aus: ganze Show)</option></select></label>
+ <button id="sheet">Alle 8 Posen nebeneinander</button>
 </div>
 <div id="info"></div>
 </main>
@@ -142,6 +174,13 @@ document.getElementById('zoom').onclick=e=>{ const z=CN===COLS; C0=z?4:0; CN=z?1
  e.target.classList.toggle('on',z); e.target.textContent=z?'Ganze Wand':'Ausschnitt'; laidOut=-1; };
 if((window.innerWidth||1000)<700){ C0=4; CN=16; const z=document.getElementById('zoom'); z.classList.add('on'); z.textContent='Ganze Wand'; }
 bpm.value=DATA.styles[style].bpm; sync();
+let single='', sheet=false; const moveSel=document.getElementById('move');
+for(const [name,m] of Object.entries(DATA.moves)){ const o=document.createElement('option'); o.value=name;
+ o.textContent=name+' ('+m.stile.join(', ')+')'; moveSel.appendChild(o); }
+moveSel.onchange=()=>{ single=moveSel.value; pos=0; if(!single){ sheet=false; } syncSheet(); };
+document.getElementById('sheet').onclick=()=>{ if(!single){ single=Object.keys(DATA.moves)[0]; moveSel.value=single; }
+ sheet=!sheet; if(sheet){ C0=0; CN=COLS; laidOut=-1; } syncSheet(); };
+function syncSheet(){ const b=document.getElementById('sheet'); b.classList.toggle('on',sheet); }
 function frame(now){
  // Manche Handys melden im ersten Bild eine Zeit vor dem Start: nie rueckwaerts, nie grosse Spruenge
  const dt=Math.min(0.25, Math.max(0, (now-last)/1000)); last=now; const st=DATA.styles[style], sub=DATA.sub;
@@ -149,6 +188,11 @@ function frame(now){
  const total=st.ticks.length/sub, loopStart=DATA.greet;
  if(!(pos>=0)) pos=0;
  if(pos>=total) pos=loopStart+(pos-loopStart)%(total-loopStart);
+ if(single){ const m=DATA.moves[single], beat=Math.floor(pos/2)%8;
+  draw(FR[sheet? m.sheet : m.loop[beat]]);
+  document.getElementById('info').textContent = sheet ? `${single}: alle 8 Posen von links nach rechts (Schlag 1 bis 8)`
+   : `${single}: Schlag ${beat+1} von 8 · Stile: ${m.stile.join(', ')}`;
+  requestAnimationFrame(loop); return; }
  if(!music && now<hintUntil){ draw(FR[DATA.frage]); }
  else draw(FR[st.ticks[Math.min(st.ticks.length-1, Math.floor(pos*sub))]] || FR[DATA.warten]);
  const h=Math.floor(pos), info=document.getElementById('info');

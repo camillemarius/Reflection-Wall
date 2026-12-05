@@ -29,6 +29,12 @@ ARM = {
     "none": [], "down": [(0, -1, B | C)], "out": [(0, -1, A)], "upout": [(-1, -1, H | M)],
     "up": [(-1, -1, B | C)], "downout": [(0, -1, J | K)], "hip": [(0, -1, J | M)],
     "wave": [(0, -1, A), (-1, -1, E | F)],
+    # Fuer TANZ 3D zur Musik (dance_routines): Bizeps, Roboter, Haende am Kopf, Arme vor, verschraenkt
+    "flex": [(0, -1, A), (-1, -1, K)],
+    "roboter": [(0, -1, A | F)],
+    "kopf": [(-1, -1, M | G2)],
+    "vor": [(0, -1, G1 | G2)],
+    "cross": [(0, 0, G1 | G2)],
 }
 # Seitenansicht nach rechts
 ARM_S = {
@@ -45,6 +51,7 @@ LEGS = {
     "kickL": [(0, 0, I | M | G1), (0, -1, G1 | G2), (1, 0, B | C)],
     "squat": [(0, 0, I | K | M)],
     "pass": [(0, 0, I | L), (1, 0, I | L)],
+    "twist": [(0, 0, I | K | M), (1, 0, H | J | K | M)],  # gekreuzte Beine
 }
 HEAD = {"F": O_ | G1 | G2 | H | J, "B": O_, "SR": O_ | G2, "SL": O_ | G1}
 

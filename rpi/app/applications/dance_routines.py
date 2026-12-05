@@ -7,10 +7,13 @@
 #
 # Der Stil richtet sich nach der Musik. Ein Genre erkennt die Wand nicht wirklich; sie nimmt, was
 # sie messen kann: das Tempo und wie viel vom Klang im Bass liegt.
-#   RUHIG  unter 100 BPM: wiegen, Arme schwingen, Grundschritt, drehen
-#   POP    100 bis 122 BPM: Grundschritt, Huefte, Disco, drehen, zeigen, schwingen
-#   CLUB   ab 122 BPM mit viel Bass: pumpen, springen, Arme hoch, Huefte
-#   ROCK   ab 122 BPM mit wenig Bass: Kicks, Headbangen, springen, Arme hoch
+#   RUHIG  unter 100 BPM: wiegen, Arme schwingen, Grundschritt, drehen, Windmuehle, Macarena
+#   POP    100 bis 122 BPM: Grundschritt, Huefte, Disco, drehen, zeigen, schwingen, YMCA,
+#          Macarena, Twist, Jubel
+#   CLUB   ab 122 BPM mit viel Bass: pumpen, springen, Arme hoch, Huefte, Roboter, Bizeps,
+#          Jubel, Windmuehle
+#   ROCK   ab 122 BPM mit wenig Bass: Kicks, Headbangen, springen, Arme hoch, Windmuehle,
+#          Charleston, Bizeps
 from app.applications.dance_app import CHOREO, FULL, Pz, _hash, _walk, put_fig
 from app.driver.display.segments import new_buffer
 
@@ -47,15 +50,45 @@ MOVES = {
                      Pz("F", "downout", "downout", "wide", 1)),
     "zeigen": _rep(Pz("F", "upout", "hip", "kneeL"), Pz("F", "down", "hip", "stand"),
                    Pz("F", "upout", "hip", "kneeL"), Pz("F", "hip", "upout", "kneeR")),
+    # Neu (Owner 2026-12-05: "etwas langweilig"), Bewegungen, die man wiedererkennt
+    "ymca": [Pz("F", "upout", "upout", "wide")] * 2 + [Pz("F", "kopf", "kopf", "stand")] * 2
+            + [Pz("F", "upout", "hip", "stand")] * 2 + [Pz("F", "up", "up", "wide")] * 2,
+    "windmuehle": [Pz("F", la, ra, "wide") for la, ra in (
+        ("up", "down"), ("upout", "downout"), ("out", "out"), ("downout", "upout"),
+        ("down", "up"), ("downout", "upout"), ("out", "out"), ("upout", "downout"))],
+    "roboter": [Pz("F", "roboter", "roboter", "stand"), Pz("F", "roboter", "down", "stand"),
+                Pz("F", "down", "roboter", "stand"), Pz("F", "roboter", "roboter", "stand"),
+                Pz("F", "vor", "vor", "stand"), Pz("F", "roboter", "roboter", "wide"),
+                Pz("F", "roboter", "roboter", "squat", 1), Pz("F", "roboter", "roboter", "stand")],
+    "bizeps": [Pz("F", "flex", "flex", "wide"), Pz("F", "down", "down", "stand"),
+               Pz("F", "flex", "down", "kneeR"), Pz("F", "down", "flex", "kneeL"),
+               Pz("F", "flex", "flex", "wide"), Pz("F", "hip", "hip", "stand"),
+               Pz("F", "flex", "flex", "squat", 1), Pz("F", "up", "up", "wide")],
+    "twist": [Pz("F", "out", "out", "twist"), Pz("F", "downout", "downout", "stand"),
+              Pz("F", "out", "out", "twist"), Pz("F", "hip", "hip", "stand"),
+              Pz("F", "cross", "cross", "twist"), Pz("F", "out", "out", "stand"),
+              Pz("F", "up", "up", "twist"), Pz("F", "out", "out", "stand")],
+    "charleston": _rep(Pz("F", "downout", "downout", "kickR"), Pz("F", "out", "out", "twist"),
+                       Pz("F", "downout", "downout", "kickL"), Pz("F", "out", "out", "twist")),
+    "jubel": [Pz("F", "up", "up", "wide"), Pz("F", "wave", "wave", "stand"),
+              Pz("F", "upout", "upout", "wide"), Pz("F", "down", "down", "squat", 1),
+              Pz("F", "up", "up", "wide"), Pz("F", "wave", "up", "stand"),
+              Pz("F", "up", "wave", "stand"), Pz("F", "upout", "upout", "wide")],
+    "macarena": [Pz("F", "vor", "down", "stand"), Pz("F", "vor", "vor", "stand"),
+                 Pz("F", "kopf", "vor", "stand"), Pz("F", "kopf", "kopf", "stand"),
+                 Pz("F", "cross", "cross", "stand"), Pz("F", "hip", "hip", "stand"),
+                 Pz("F", "hip", "hip", "kneeL"), Pz("F", "up", "up", "wide")],
 }
 
 VARIANTS = ("normal", "spiegel", "langsam")
 
 STYLES = {
-    "RUHIG": ("wiegen", "schwingen", "grund", "drehen"),
-    "POP": ("grund", "huefte", "disco", "drehen", "zeigen", "schwingen"),
-    "CLUB": ("pumpen", "springen", "arme_hoch", "huefte", "grund"),
-    "ROCK": ("kicks", "headbang", "springen", "arme_hoch", "pumpen"),
+    "RUHIG": ("wiegen", "schwingen", "grund", "drehen", "windmuehle", "macarena"),
+    "POP": ("grund", "huefte", "disco", "drehen", "zeigen", "schwingen", "ymca", "macarena",
+            "twist", "jubel"),
+    "CLUB": ("pumpen", "springen", "arme_hoch", "huefte", "roboter", "bizeps", "jubel",
+             "windmuehle"),
+    "ROCK": ("kicks", "headbang", "springen", "arme_hoch", "windmuehle", "charleston", "bizeps"),
 }
 
 
