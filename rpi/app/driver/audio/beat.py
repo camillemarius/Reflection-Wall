@@ -34,7 +34,7 @@ CLARITY_ON = 0.18      # mittlere Klarheit fuer den Start: echte Musik an der Wa
 CLARITY_KEEP = 0.12    # Sprechen ~0.10, Rauschen ~0.05; zum Weitertanzen reicht weniger
 QUIET_DB = 4.0         # die letzte halbe Sekunde hoechstens so viel ueber der Ruhe: still ...
 QUIET_WINDOW_S = 0.5
-PAUSE_S = 1.0          # ... und so lange still: Pause, der Tanz endet (nach etwa 1.5 s Stille)
+PAUSE_S = 1.5          # ... und so lange still: Pause (nach etwa 2 s Stille; kurze Breaks im Lied nicht)
 HOLD_S = 6.0           # so lange gilt Musik nach dem letzten guten Befund noch (leise Stellen,
                        # Pause zwischen zwei Liedern: an der Wand 12:26 standen die Figuren 16 s)
 LOUDER_DB = 6.0    # Musik ist mindestens so viel lauter als die Ruhe im Raum ...

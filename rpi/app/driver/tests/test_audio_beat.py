@@ -113,22 +113,22 @@ class BeatTrackerTest(unittest.TestCase):
         return seen
 
     def test_pause_ends_the_music_quickly(self):
-        # Lied pausiert 4 s: nach hoechstens 1.5 s ist Schluss, und es bleibt still
+        # Lied pausiert 4 s: nach hoechstens 2.5 s ist Schluss, und es bleibt still
         x = np.concatenate([quiet(2), music(120, secs=10.0), quiet(4, seed=8)])
         seen = self.poll(x)
         self.assertTrue(any(st.music for t, st in seen if t < 12.0))
-        self.assertTrue(all(not st.music for t, st in seen if t >= 13.5))
+        self.assertTrue(all(not st.music for t, st in seen if t >= 14.5))
 
     def test_song_change_stops_then_takes_the_new_tempo(self):
-        # Wie an der Wand: Lied zu Ende, 2 s Pause, naechstes Lied mit anderem Tempo
-        x = np.concatenate([quiet(2), music(118, secs=12.0), quiet(2, seed=8),
+        # Wie an der Wand: Lied zu Ende, 3 s Pause, naechstes Lied mit anderem Tempo
+        x = np.concatenate([quiet(2), music(118, secs=12.0), quiet(3, seed=8),
                             music(105, secs=14.0, seed=2)])
         seen = self.poll(x)
         start = next(t for t, st in seen if st.music)
         self.assertLess(start - 2.0, 6.0)  # Musik nach hoechstens 6 s erkannt
-        self.assertTrue(any(not st.music for t, st in seen if 14.0 < t < 16.2))  # Pause gesehen
-        back = next(t for t, st in seen if t > 16.0 and st.music)
-        self.assertLess(back - 16.0, 7.0)  # das neue Lied nach hoechstens 7 s
+        self.assertTrue(any(not st.music for t, st in seen if 14.0 < t < 17.2))  # Pause gesehen
+        back = next(t for t, st in seen if t > 17.0 and st.music)
+        self.assertLess(back - 17.0, 7.0)  # das neue Lied nach hoechstens 7 s
         late = [st.bpm for t, st in seen if t > back + 1.0]
         self.assertTrue(all(abs(b - 105) < 1.5 for b in late), late[:5])
 
