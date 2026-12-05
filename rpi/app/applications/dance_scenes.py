@@ -27,12 +27,16 @@ FULL_CELL = 0xFFFF & ~DPB
 D = D1 | D2
 G = G1 | G2
 OFF_RIGHT = 27                 # knapp rechts neben der Buehne
+BANNERS = ("PARTY", "HALLO", "TANZ", "MUSIK", "LIEBE", "FREUDE")
+WORDS = ("TANZEN", "HALLO", "PARTY", "MUSIK", "FREUDE", "LACHEN", "SONNE")
+BALL = G | C | D1 | D2 | E     # kleiner Ball o
 
 
 @dataclass
 class Stage:
     place: int                                  # wo er zu Beginn der Szene steht
     dance: Callable                             # dance(buf, col): seine Bewegung im Takt
+    extra: int = 0                              # waehlt Varianten (Banner, Wort, ...)
 
 
 def _put(b, row, col, mask):
@@ -213,8 +217,9 @@ def herz(b, k, q, stage):
         hand = Pz("F", "down", "upout", "stand") if side > 0 else Pz("F", "upout", "down", "stand")
         put_fig(b, p, hand)
         _put(b, 3 - int(f / 2), p + 2 * side, ASCII_16SEG["*"])
-    elif f < 26:                                # das Herz schlaegt, er wiegt sich
-        _heart(b, hc, 0, _on_beat(k) and q < 3)
+    elif f < 26:                                # die Umrandung blinkt im Takt, er wiegt sich
+        if _on_beat(k):
+            _heart(b, hc, 0, False)
         stage.dance(b, p)
     else:                                       # es schwebt davon, er winkt nach
         _heart(b, hc, int((f - 26) / 1.5), False)
@@ -234,9 +239,10 @@ def flugzeug(b, k, q, stage):
     _put(b, 1, x + 5, ASCII_16SEG[">"])
     _put(b, 1, x + 6, I | L if (k * 4 + q) % 2 else G)
     _put(b, 1, x - 1, G)
-    _text(b, 1, x - 6, "PARTY")
+    word = BANNERS[stage.extra % len(BANNERS)]
+    _text(b, 1, x - 1 - len(word), word)
     p = stage.place
-    if x - 7 <= p + 1 and p - 1 <= x + 6:       # Flugzeug samt Banner ueber ihm: ducken
+    if x - 2 - len(word) <= p + 1 and p - 1 <= x + 6:  # Flugzeug samt Banner ueber ihm: ducken
         put_fig(b, p, Pz("F", "down", "down", "squat", 1))
     else:
         put_fig(b, p, Pz("F", "down", "wave" if k % 2 else "upout", "stand"))
@@ -295,3 +301,9 @@ END_COL = {
     "flugzeug": lambda p: p,
     "boot": lambda p: 26,
 }
+
+# Die Geschichten aus dance_stories gehoeren dazu (erst hier: sie nutzen die Bausteine oben)
+from app.applications.dance_stories import STORIES, STORY_END  # noqa: E402
+
+SCENES.update(STORIES)
+END_COL.update(STORY_END)

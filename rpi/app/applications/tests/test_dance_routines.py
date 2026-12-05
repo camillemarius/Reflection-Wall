@@ -59,8 +59,10 @@ class MusicShowTest(unittest.TestCase):
                 for q in range(4):
                     cells = show.frame(h, q)
                     self.assertEqual(len(cells), 96)
-                    if scene or entering:
-                        self.assertLessEqual(len(heads(cells)), 1, (style, h, q))
+                    if scene or entering:  # Rueckansicht (ein O) waere hier eine Sonne, ein Rad ...
+                        front = {HEAD["F"], HEAD["SR"], HEAD["SL"]}
+                        seen = {c for row in (0, 1) for c in range(COLS) if cells[row * COLS + c] in front}
+                        self.assertLessEqual(len(seen), 1, (style, h, q))
                     else:
                         self.assertEqual(len(heads(cells)), 1, (style, h, q))
 
