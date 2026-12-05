@@ -68,10 +68,27 @@ class BarMeterTest(unittest.TestCase):
         meter = BarMeter(3)
         for _ in range(40):
             meter.update([-60, -60, -60])
-        meter.update([-60, -20, -60])
-        heights, peaks = meter.update([-60, -20, -60])
-        self.assertEqual(heights, [0, 12, 0])
+        for _ in range(10):  # weicher Anstieg: ein paar Bilder bis zur vollen Hoehe
+            heights, peaks = meter.update([-60, -10, -60])
+        self.assertEqual(heights[1], 12)
+        self.assertEqual(heights[0], heights[2])  # Nachbarn bekommen gleich viel ab
+        self.assertGreater(heights[0], 0)
+        self.assertLess(heights[0], 12)
         self.assertEqual(peaks[1], 12)
+
+    def test_without_smoothing_neighbours_stay_dark(self):
+        meter = BarMeter(3, smooth=0.0)
+        for _ in range(40):
+            meter.update([-60, -60, -60])
+        meter.update([-60, -20, -60])
+        heights, _ = meter.update([-60, -20, -60])
+        self.assertEqual(heights, [0, 12, 0])
+
+    def test_spread_keeps_flat_input_flat(self):
+        meter = BarMeter(5)
+        self.assertEqual(meter._spread(np.full(5, 4.0)).tolist(), [4.0] * 5)
+        out = meter._spread(np.array([0.0, 0.0, 8.0, 0.0, 0.0]))
+        self.assertEqual(out.tolist(), [0.0, 2.0, 4.0, 2.0, 0.0])
 
     def test_bars_fall_slowly_and_peak_holds(self):
         meter = BarMeter(1, attack=1.0, fall=1.0, hold=3, peak_fall=1.0)
@@ -136,7 +153,7 @@ class RealNoiseTest(unittest.TestCase):
     def test_quiet_tone_over_noise_shows(self):
         _, heights = self._run(300, sine(1000.0, amp=0.03))
         self.assertGreaterEqual(max(heights), 8)
-        self.assertEqual(sorted(heights)[-4], 0)  # nur das Band des Tons und Nachbarn
+        self.assertEqual(sorted(heights)[-6], 0)  # nur das Band des Tons und Nachbarn
 
 
 class MicRingTest(unittest.TestCase):

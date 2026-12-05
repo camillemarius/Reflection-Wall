@@ -76,14 +76,14 @@ class BarMeter:
     Musik wird so gross, laute kippt nicht ueber. Unter min_span_db wird nicht weiter verstaerkt.
     Ruhig eingestellt (Owner 2026-12-05: "zu hektisch"): Balken fallen um fall Stufen je Bild
     (ganze Hoehe in gut 1.5 s), die Spitze bleibt hold Bilder (1 s) stehen und sinkt dann um
-    peak_fall je Bild.
+    peak_fall je Bild. Dazu glaettet smooth ueber benachbarte Baender (Owner: "Glaetten").
     """
 
     def __init__(self, bands: int, steps: int = 12, gate_db: float = 9.0,
                  floor_rise_db: float = 0.01, slow: float = 0.01, warmup: int = 30,
                  min_span_db: float = 18.0,
                  span_fall_db: float = 0.08, attack: float = 0.35, fall: float = 0.25,
-                 hold: int = 30, peak_fall: float = 0.1) -> None:
+                 hold: int = 30, peak_fall: float = 0.1, smooth: float = 0.5) -> None:
         self.bands = bands
         self.steps = steps
         self._gate = gate_db
@@ -94,6 +94,7 @@ class BarMeter:
         self._min_span = min_span_db
         self._span_fall = span_fall_db
         self._attack = attack
+        self._smooth = smooth
         self._fall = fall
         self._hold = hold
         self._peak_fall = peak_fall
@@ -104,6 +105,15 @@ class BarMeter:
         self._shown = [0.0] * bands
         self._peaks = [0.0] * bands
         self._held = [0] * bands
+
+    def _spread(self, values: np.ndarray) -> np.ndarray:
+        """Glaettet ueber benachbarte Baender: jedes Band behaelt 1 - smooth, je smooth/2 kommt
+        von links und rechts (am Rand vom Band selbst). Nachbarn bewegen sich so gemeinsam."""
+        if self._smooth <= 0 or len(values) < 2:
+            return values
+        padded = np.concatenate([values[:1], values, values[-1:]])
+        side = self._smooth / 2.0
+        return (1.0 - self._smooth) * values + side * (padded[:-2] + padded[2:])
 
     def update(self, db) -> tuple:
         """Gibt (Hoehen, Spitzen) zurueck, je eine ganze Zahl 0..steps pro Band."""
@@ -123,6 +133,7 @@ class BarMeter:
         else:
             self._floor = np.minimum(self._floor + self._floor_rise, slow_db)
             above = np.maximum(0.0, fast_db - self._floor - self._gate)
+        above = self._spread(above)
         self._span = max(self._min_span, float(above.max()), self._span - self._span_fall)
         target = np.minimum(1.0, above / self._span) * self.steps
         heights, peaks = [], []
