@@ -40,11 +40,17 @@ constexpr uint8_t ShowingNoAnswer = 8;   // PI ANTWORTET NICHT steht noch
 
 struct SessionAction
 {
-    enum class Kind { PowerOn, PowerOff, Send, Reply, Show, DisplayOff, Log, QuoteReady };
+    enum class Kind { PowerOn, PowerOff, Send, Reply, Show, DisplayOff, Log, QuoteReady, TimeSync };
     Kind kind;
-    std::string command;   // Send/Reply: Befehl; Show/Log/QuoteReady: der Text
+    std::string command;   // Send/Reply: Befehl; Show/Log/QuoteReady: der Text; TimeSync: UTC-Sekunden
     std::string data;      // Send/Reply: Daten
 };
+
+// TIME vom Pi: aelter als 2023-11-14 gilt als falsch (der Pi ohne NTP startet im Jahr 1970)
+namespace TimeRequest
+{
+constexpr unsigned long MIN_UTC = 1700000000UL;
+}
 
 // Fristen und Startwerte (Spec 12). Die Frist von SHUTDOWN steht im Codec.
 namespace SessionTiming

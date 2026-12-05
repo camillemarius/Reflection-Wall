@@ -1,4 +1,6 @@
 #include "application.h"
+
+#include <cstdlib>
 #include "I2CMasterControl.h"
 #include "pinMapping.h"
 #include "features.h"
@@ -764,6 +766,12 @@ void Application::executeActions(std::vector<SessionAction>& actions)
                 DebugSerial.printf("[SESSION] %s\n", action.command.c_str());
                 break;
 
+            case SessionAction::Kind::TimeSync:
+                // TIME vom Pi: seine Uhr ist ueber NTP gestellt
+                applyClockSync(static_cast<uint32_t>(std::strtoul(action.command.c_str(), nullptr, 10)),
+                               "Zeit vom Pi");
+                break;
+
             case SessionAction::Kind::QuoteReady:
                 DebugSerial.printf("[NIGHT] Zitat der Nacht %s: \"%s\"\n", _state.night.date,
                                    action.command.c_str());
@@ -1283,6 +1291,12 @@ void Application::syncClock()
         return;
     }
 
+    applyClockSync(ntpUtc, "Abgleich");
+}
+
+// Uebernimmt eine genaue Zeit: aus dem eigenen NTP-Abgleich oder vom Pi (TIME).
+void Application::applyClockSync(uint32_t ntpUtc, const char* what)
+{
     // Die eigene Uhr erst um die Dauer des Abgleichs nachfuehren,
     // sonst wiche sie im Log um diese Zeit zu wenig ab
     advanceClock();
@@ -1309,7 +1323,7 @@ void Application::syncClock()
     if (Features::NIGHT_TEST && !wasValid)
         DebugSerial.printf("[NIGHT] NIGHT_TEST: Uhr um %ld s verschoben\n", (long)_state.clock.testOffsetS);
 
-    logClock("Abgleich");
+    logClock(what);
 
     saveState();
 }

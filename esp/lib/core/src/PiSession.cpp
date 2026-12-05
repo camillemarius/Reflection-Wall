@@ -1,4 +1,6 @@
 #include "PiSession.h"
+
+#include <cstdlib>
 #include <cstring>
 #include "QuoteCheck.h"
 
@@ -220,6 +222,23 @@ void onRequest(SessionData& d, const LinkCodec::Message& m, Out& out)
     {
         emit(out, Kind::Reply, "OK");
         if (st == SessionState::RadarDebug) piBack(d, false);
+        return;
+    }
+    if (m.command == "TIME")
+    {
+        // TIME|<UTC-Sekunden>: der Pi kennt die genaue Zeit (NTP ueber sein WLAN). Der ESP
+        // uebernimmt sie, damit der Nachtlauf auch ohne eigenen Abgleich startet (5.12.: seit
+        // dem 7.11. kein Abgleich, jede Nacht NoClock).
+        bool digits = !m.data.empty() && m.data.size() <= 10;
+        for (char c : m.data) digits = digits && c >= '0' && c <= '9';
+        const unsigned long utc = digits ? std::strtoul(m.data.c_str(), nullptr, 10) : 0;
+        if (!digits || utc < TimeRequest::MIN_UTC)
+        {
+            emit(out, Kind::Reply, "ERROR", "BAD");
+            return;
+        }
+        emit(out, Kind::Reply, "OK");
+        emit(out, Kind::TimeSync, m.data);
         return;
     }
     emit(out, Kind::Reply, "ERROR", "UNKNOWN");

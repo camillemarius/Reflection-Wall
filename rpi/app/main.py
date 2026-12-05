@@ -31,6 +31,7 @@ from app.link.pi_link import LinkBusy, PiLink
 from app.link.radar_switch import RadarSwitch
 from app.link.ready import announce_ready
 from app.link.serial_port import open_esp_port
+from app.link.time_sync import send_time
 from app.night_quote import CANDIDATES, make_night_quote
 from app.system.net import wait_for_host
 from app.system.power import can_power_off, power_off
@@ -354,6 +355,10 @@ def _serve_wall(stop, activity_minutes) -> None:
         # Dispatcher schon bearbeitet. Dann gibt es keine Sitzung, bedient wird trotzdem.
         if announce_ready(link, stop):  # L1
             reason = _await_session(dispatcher, stop, link)
+            if reason in ("HAND", "NACHT"):
+                # Die genaue Zeit fuer den ESP, im Hintergrund: er braucht sie fuer den Nachtlauf
+                threading.Thread(target=send_time, args=(link, stop), name="zeit-an-esp",
+                                 daemon=True).start()
             if reason == "HAND":
                 result = _hand_session(start_menu, stop, released)
             elif reason == "NACHT":

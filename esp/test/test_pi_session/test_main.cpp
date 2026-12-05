@@ -534,6 +534,26 @@ void test_mode_normal_in_running_changes_nothing()
     TEST_ASSERT_EQUAL_MEMORY(&before, &d, sizeof d);
 }
 
+void test_time_from_the_pi_is_taken()
+{
+    PiSession s(d, n); toRunning(s);
+    out.clear(); s.onLink(ev(K::Request, "TIME", "1796493600"), out);
+    TEST_ASSERT_TRUE(has(A::Reply, "OK"));
+    TEST_ASSERT_TRUE(has(A::TimeSync, "1796493600"));
+}
+
+void test_time_that_cannot_be_true_is_refused()
+{
+    PiSession s(d, n); toRunning(s);
+    const char* bad[] = {"", "12345", "17964936OO", "17964936000", "-1796493600"};
+    for (const char* v : bad)
+    {
+        out.clear(); s.onLink(ev(K::Request, "TIME", v), out);
+        TEST_ASSERT_TRUE_MESSAGE(has(A::Reply, "ERROR"), v);
+        TEST_ASSERT_FALSE_MESSAGE(has(A::TimeSync), v);
+    }
+}
+
 void test_requests_in_radar_debug()
 {
     PiSession s(d, n); toRunning(s);
@@ -1453,6 +1473,8 @@ int main(int, char**)
     RUN_TEST(test_radar_debug_ends_after_60_min);
     RUN_TEST(test_requests_while_starting);
     RUN_TEST(test_mode_normal_in_running_changes_nothing);
+    RUN_TEST(test_time_from_the_pi_is_taken);
+    RUN_TEST(test_time_that_cannot_be_true_is_refused);
     RUN_TEST(test_requests_in_radar_debug);
     RUN_TEST(test_requests_while_shutting_down_and_halting);
     RUN_TEST(test_buttons_in_running_send_button_n_in_order);

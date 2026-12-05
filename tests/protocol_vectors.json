@@ -9,6 +9,7 @@
 {"name": "session_hand", "kind": "both", "line": "$00:SESSION|HAND*1B", "seq": 0, "command": "SESSION", "data": "HAND"},
 {"name": "session_nacht", "kind": "both", "line": "$01:SESSION|NACHT*49", "seq": 1, "command": "SESSION", "data": "NACHT"},
 {"name": "error_unknown", "kind": "both", "line": "$07:ERROR|UNKNOWN*51", "seq": 7, "command": "ERROR", "data": "UNKNOWN"},
+{"name": "time_from_pi", "kind": "both", "line": "$03:TIME|1796493600*51", "seq": 3, "command": "TIME", "data": "1796493600"},
 {"name": "mode_radar_checksum_00", "kind": "both", "line": "$01:MODE|RADAR*00", "seq": 1, "command": "MODE", "data": "RADAR"},
 {"name": "escape_backslash", "kind": "both", "line": "$02:QUOTE|A\\\\B*1D", "seq": 2, "command": "QUOTE", "data": "A\\B"},
 {"name": "escape_newline_and_cr", "kind": "both", "line": "$03:QUOTE|ZEILE1\\nZEILE2\\r*00", "seq": 3, "command": "QUOTE", "data": "ZEILE1\nZEILE2\r"},

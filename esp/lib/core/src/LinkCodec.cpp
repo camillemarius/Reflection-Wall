@@ -130,7 +130,7 @@ Role roleOf(const std::string& command)
 {
     if (command == "PING" || command == "GET" || command == "BUTTON" || command == "SHUTDOWN" || command == "SESSION")
         return Role::EspRequest;
-    if (command == "READY" || command == "DONE" || command == "MODE")
+    if (command == "READY" || command == "DONE" || command == "MODE" || command == "TIME")
         return Role::PiRequest;
     if (command == "PONG" || command == "QUOTE" || command == "OK" || command == "BUSY" || command == "ERROR")
         return Role::Response;
