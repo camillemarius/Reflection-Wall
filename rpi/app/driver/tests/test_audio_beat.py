@@ -96,6 +96,24 @@ class BeatTrackerTest(unittest.TestCase):
         self.assertTrue(any(m for t, m in seen if t < 13.0))
         self.assertTrue(all(m for t, m in seen if 12.0 <= t <= 17.0))  # zwei leise Sekunden
 
+    def test_song_change_keeps_dancing_and_takes_the_new_tempo(self):
+        # Wie an der Wand um 12:26: Lied zu Ende, kurze Pause, naechstes Lied mit anderem Tempo
+        x = np.concatenate([quiet(2), music(118, secs=12.0), quiet(2, seed=8),
+                            music(105, secs=12.0, seed=2)])
+        tracker = BeatTracker(clock=lambda: 0.0)
+        seen = []
+        for k in range(len(x) // BLOCK):
+            t = (k + 1) * BLOCK / SR
+            tracker.feed(x[k * BLOCK:(k + 1) * BLOCK], t=t)
+            if k % 11 == 0:
+                state = tracker.state(t)
+                seen.append((t, state.music, state.bpm))
+        start = next(t for t, m, _ in seen if m)
+        self.assertLess(start - 2.0, 6.0)  # Musik nach hoechstens 6 s erkannt
+        self.assertTrue(all(m for t, m, _ in seen if t >= start))  # durch die Pause hindurch
+        late = [b for t, m, b in seen if t > 16.0 + 7.0]
+        self.assertTrue(all(abs(b - 105) < 1.5 for b in late), late[:5])
+
     def test_bass_only(self):
         state, now = track(music(120, hat=False))
         self.assertLess(abs(state.bpm - 120), 1.0)

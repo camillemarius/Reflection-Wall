@@ -16,24 +16,25 @@ import numpy as np
 from app.driver.audio.spectrum import SAMPLE_RATE
 
 BLOCK = 1024
-HISTORY_S = 8.0
+HISTORY_S = 6.0
 BPM_MIN, BPM_MAX = 80.0, 160.0
 PREFER_BPM = 116.0
 # Musik ist, was ueber Sekunden dasselbe Tempo hat. An der Wand (2026-12-05) sprang die Klarheit
 # bei Musik im Hintergrund zwischen 0.1 und 0.5, das Tempo blieb aber bei 118-119 BPM; im
 # stillen Raum sprang das Tempo (86, 92, 100, 104, 115). Die Klarheit allein taugt darum nicht.
-STEADY_S = 5.0         # so lange schaut die Erkennung zurueck
+STEADY_S = 3.0         # so lange schaut die Erkennung zurueck
 STEADY_TOL = 0.03      # gleiches Tempo: hoechstens 3 % vom Median
 STEADY_ON = 0.6        # Anteil gleicher Schaetzungen, ab dem Musik gilt ...
 STEADY_OFF = 0.35      # ... und unter dem sie endet
 CLARITY_ON = 0.18      # mittlere Klarheit fuer den Start: echte Musik an der Wand ~0.25,
 CLARITY_KEEP = 0.12    # Sprechen ~0.10, Rauschen ~0.05; zum Weitertanzen reicht weniger
-HOLD_S = 4.0           # so lange gilt Musik nach dem letzten guten Befund noch (leise Stellen)
+HOLD_S = 6.0           # so lange gilt Musik nach dem letzten guten Befund noch (leise Stellen,
+                       # Pause zwischen zwei Liedern: an der Wand 12:26 standen die Figuren 16 s)
 LOUDER_DB = 6.0    # Musik ist mindestens so viel lauter als die Ruhe im Raum ...
 LOUD_DB = -35.0    # ... oder ohnehin so laut (dBFS), auch wenn sie schon beim Start lief
 LEVEL_S = 4.0      # Lautstaerke: mittlere Energie der letzten Sekunden
 FLOOR_RISE_DB = 0.025  # je Schaetzung (4 je Sekunde): die Ruhe darf langsam lauter werden
-MIN_BEAT_S = 4.0   # so viel Ton braucht es mindestens fuer eine Schaetzung
+MIN_BEAT_S = 3.0   # so viel Ton braucht es mindestens fuer eine Schaetzung
 UPDATE_S = 0.25
 MAX_HZ = 8000.0
 BASS_HZ = 200.0    # Bassdrum und Bass: hier sitzt der Schlag (die Hi-Hat liegt oft dazwischen)

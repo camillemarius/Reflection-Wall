@@ -391,7 +391,7 @@ HINT_S = 3.0          # so lange steht die Frage da
 HINT_EVERY_S = 10.0   # danach fragt sie wieder nach dieser Zeit, solange es still bleibt
 HINT = ["", center("TANZT DU ETWA"), center("OHNE MUSIK"), ""]
 FOLLOW = 0.2          # so schnell folgt das Tempo der Musik (Anteil je Bild)
-PULL = 1.0            # Phasenfehler * PULL = wie viel schneller oder langsamer die Show laeuft
+PULL = 0.5            # Phasenfehler * PULL = wie viel schneller oder langsamer die Show laeuft
 TICK_S = 0.05         # mit Mikrofon: so oft wird nachgefuehrt, auch zwischen den Bildern
 REPORT_S = 5.0        # so oft schreibt die Show ins Log, was das Mikrofon hoert
 
