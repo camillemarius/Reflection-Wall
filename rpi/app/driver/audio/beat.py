@@ -31,6 +31,9 @@ STEADY_ON = 0.6        # Anteil gleicher Schaetzungen, ab dem Musik gilt ...
 STEADY_OFF = 0.35      # ... und unter dem sie endet
 CLARITY_ON = 0.18      # mittlere Klarheit fuer den Start: echte Musik an der Wand ~0.25,
 CLARITY_KEEP = 0.12    # Sprechen ~0.10, Rauschen ~0.05; zum Weitertanzen reicht weniger
+QUIET_DB = 4.0         # die letzte halbe Sekunde hoechstens so viel ueber der Ruhe: still ...
+QUIET_WINDOW_S = 0.5
+PAUSE_S = 0.75         # ... und so lange still: Pause, der Tanz endet (nach etwa 1.25 s Stille)
 HOLD_S = 6.0           # so lange gilt Musik nach dem letzten guten Befund noch (leise Stellen,
                        # Pause zwischen zwei Liedern: an der Wand 12:26 standen die Figuren 16 s)
 LOUDER_DB = 6.0    # Musik ist mindestens so viel lauter als die Ruhe im Raum ...
@@ -74,6 +77,7 @@ class BeatTracker:
         self._history = deque(maxlen=int(STEADY_S / UPDATE_S))
         self._share = 0.0
         self._mean_clarity = 0.0
+        self._loud_now, self._quiet_now, self._quiet_since = False, True, None
         self._good = None  # (BPM, Zeit eines Schlags), zuletzt sicher erkannt
         self._steady_bpm = None
         self._last_good = 0.0
@@ -132,8 +136,18 @@ class BeatTracker:
         mean_clarity = float(np.mean([c for _, c in self._history])) if self._history else 0.0
         good = share >= STEADY_ON and mean_clarity >= CLARITY_ON
         self._share, self._mean_clarity = share, mean_clarity
+        if self._quiet_now:
+            self._quiet_since = now if self._quiet_since is None else self._quiet_since
+        else:
+            self._quiet_since = None
+        if self._music and self._quiet_since is not None and now - self._quiet_since >= PAUSE_S:
+            # Pause oder Liedwechsel: sofort Schluss, und das naechste Lied wird frisch gemessen
+            # (Owner 2026-12-05: man soll sehen, dass die Wand wirklich auf Musik reagiert)
+            self._music = False
+            self._forget()
+            return
         if not self._music:
-            if good and loud:
+            if good and loud and self._loud_now:
                 self._music, self._last_good = True, now
                 self._good = None
         elif (share >= STEADY_OFF and mean_clarity >= CLARITY_KEEP) or loud:
@@ -142,6 +156,14 @@ class BeatTracker:
             self._last_good = now
         elif now - self._last_good > HOLD_S:
             self._music = False
+
+    def _forget(self) -> None:
+        """Vergisst Takt und Tempo (nicht die Ruhe im Raum)."""
+        self._history.clear()
+        self._good, self._steady_bpm, self._share = None, None, 0.0
+        with self._lock:
+            self._env.clear()
+            self._low.clear()
 
     def _trusted(self, est):
         """Mit Musik: nur Schaetzungen nahe am ruhigen Tempo uebernehmen; sonst laeuft der
@@ -169,13 +191,18 @@ class BeatTracker:
     def _loud(self, levels) -> bool:
         """Ist es deutlich lauter als die Ruhe im Raum (oder ohnehin laut)?"""
         if len(levels) == 0:
+            self._loud_now, self._quiet_now = False, True
             return False
+
         def mean_db(part):  # mittlere Energie: ein Median uebersaehe Schlagzeug zwischen Pausen
             return 10.0 * math.log10(float(np.mean(10.0 ** (part / 10.0))) + 1e-12)
         recent = mean_db(levels[-int(LEVEL_S * self._rate):])
         self._recent = recent
         second = mean_db(levels[-int(self._rate):])
         self._floor = second if self._floor is None else min(self._floor + FLOOR_RISE_DB, second)
+        self._loud_now = second >= self._floor + LOUDER_DB or second >= LOUD_DB
+        half = mean_db(levels[-int(QUIET_WINDOW_S * self._rate):])
+        self._quiet_now = half < self._floor + QUIET_DB and half < LOUD_DB
         return recent >= self._floor + LOUDER_DB or recent >= LOUD_DB
 
     @staticmethod

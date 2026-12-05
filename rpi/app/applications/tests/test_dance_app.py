@@ -508,6 +508,8 @@ class BeatDanceTest(unittest.TestCase):
                 DanceApp(clock=clock, beat_factory=lambda: Stops(clock, bpm=120.0)).run(ctx)
         after = {h for t, h in seen if t > 16.0}
         self.assertLessEqual(len(after), 1)  # nach dem Ende der Musik: ein stehendes Bild
+        hints = [round(t - 100.0, 2) for t, lines in display.lines if lines == dance_app.HINT]
+        self.assertTrue(hints and 15.0 <= hints[0] <= 15.2, hints)  # die Frage kommt sofort
 
     def test_no_microphone_means_the_old_show(self):
         import app.applications.dance_app as dance

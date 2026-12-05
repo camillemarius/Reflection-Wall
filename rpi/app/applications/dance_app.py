@@ -499,7 +499,9 @@ class DanceApp:
                         if quiet_since is None:
                             log.info("Keine Musik mehr; die Figuren warten")
                             quiet_since = now
-                            next_hint = max(next_hint, now + HINT_AFTER_S)
+                            # Nach Musik (Pause, Liedwechsel) fragt die Wand sofort; so sieht
+                            # man, dass sie wirklich auf die Musik hoert
+                            next_hint = now if heard_music else max(next_hint, now + HINT_AFTER_S)
                         new_rate = 0.0  # stillstehen, bis Musik kommt
                     base_pos, base_t, rate = pos, now, new_rate
                     if quiet_since is not None and now >= next_hint:

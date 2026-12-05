@@ -1,14 +1,14 @@
 import unittest
 
 from app.applications import dance_routines as r
-from app.applications.dance_app import D6, FULL, T_IDLE, T_UP, Pz
+from app.applications.dance_app import HEAD, Pz
 from app.driver.display.segments import COLS
 
 
 def heads(cells):
-    """Spalten in Zeile 0 oder 1, in denen ein Kopf von vorne steht."""
-    from app.applications.dance_app import HEAD
-    return sorted({c for row in (0, 1) for c in range(COLS) if cells[row * COLS + c] == HEAD["F"]})
+    """Spalten in Zeile 0 oder 1, in denen ein Kopf steht (von vorne, hinten oder seitlich)."""
+    shapes = set(HEAD.values())
+    return sorted({c for row in (0, 1) for c in range(COLS) if cells[row * COLS + c] in shapes})
 
 
 class StyleTest(unittest.TestCase):
@@ -24,7 +24,7 @@ class StyleTest(unittest.TestCase):
                 self.assertEqual(len(r.MOVES[move]), 8, move)
 
 
-class MirrorTest(unittest.TestCase):
+class PoseTest(unittest.TestCase):
     def test_mirror(self):
         self.assertEqual(r.mirrored(Pz("F", "upout", "hip", "kneeL")),
                          Pz("F", "hip", "upout", "kneeR"))
@@ -32,59 +32,61 @@ class MirrorTest(unittest.TestCase):
         p = Pz("F", "up", "up", "wide")
         self.assertEqual(r.mirrored(r.mirrored(p)), p)
 
+    def test_variants(self):
+        move = "zeigen"
+        self.assertEqual([r.pose_in(move, "normal", b) for b in range(4)], r.MOVES[move][:4])
+        slow = [r.pose_in(move, "langsam", b) for b in range(4)]
+        self.assertEqual(slow, [r.MOVES[move][0]] * 2 + [r.MOVES[move][1]] * 2)
+        self.assertEqual(r.pose_in(move, "spiegel", 2), r.mirrored(r.MOVES[move][2]))
+        self.assertEqual(r.pose_in(move, "spiegel", 0), r.MOVES[move][0])
+
 
 class MusicShowTest(unittest.TestCase):
-    def test_greeting_waves_in_the_middle_then_all_six_dance(self):
+    def test_greeting_waves_in_the_middle(self):
         show = r.MusicShow(seed=1)
         self.assertEqual(heads(show.frame(0)), [12])
-        self.assertEqual(heads(show.frame(1)), [12])
         self.assertNotEqual(show.frame(0), show.frame(1))  # die Hand winkt
-        self.assertEqual(heads(show.frame(r.GREET)), D6)
 
-    def test_never_an_audience_or_bravo_and_never_the_whole_wall(self):
+    def test_always_exactly_one_dancer(self):
         for style in r.STYLES:
             show = r.MusicShow(seed=5)
             show.set_style(style)
-            for h in range(0, 600):
+            for h in range(0, 800):
                 for q in range(4):
                     cells = show.frame(h, q)
                     self.assertEqual(len(cells), 96)
-                    self.assertTrue(all(0 <= m <= 0xFFFF for m in cells))
-                    self.assertFalse(all(cells), (style, h))
-                    low_rows = cells[2 * COLS:]
-                    self.assertLess(sum(1 for m in low_rows if m in (T_IDLE, T_UP)), 12)
+                    self.assertEqual(len(heads(cells)), 1, (style, h, q))
 
-    def test_moves_change_and_formations_vary(self):
+    def test_moves_change_and_he_moves_around(self):
         show = r.MusicShow(seed=2)
-        show.set_style("CLUB")
-        plan = [show.routine_at(h) for h in range(0, 16 * 40)]
-        numbers = []
-        for move, formation, k in plan:
-            if k == 0:
-                numbers.append((move, formation))
-        moves = [m for m, _ in numbers]
+        show.set_style("POP")
+        numbers = [show.routine_at(n * r.PHRASE) for n in range(60)]
+        moves = [n[0] for n in numbers]
         for a, b, c in zip(moves, moves[1:], moves[2:]):
             self.assertNotIn(c, (a, b))
-        self.assertGreaterEqual(len({f for _, f in numbers if f}), 4)
-        self.assertGreaterEqual(len(set(moves)), 5)
+        self.assertEqual({n[1] for n in numbers}, set(r.VARIANTS))
+        self.assertEqual({n[4] for n in numbers}, set(r.PLACES))
+        walks = sum(1 for n in numbers if n[3] != n[4])
+        self.assertTrue(10 <= walks <= 35, walks)
+
+    def test_walks_to_the_new_place(self):
+        show = r.MusicShow(seed=2)
+        for n in range(60):
+            move, variant, k, before, place = show.routine_at(n * r.PHRASE)
+            if before != place:
+                h = r.GREET + n * r.PHRASE
+                cols = [heads(show.frame(h + k))[0] for k in range(r.WALK_HT + 1)]
+                self.assertEqual(cols[-1], place)
+                steps = [b - a for a, b in zip(cols, cols[1:])]
+                self.assertTrue(all((s > 0) == (place > before) or s == 0 for s in steps), cols)
+                return
+        self.fail("kein Platzwechsel")
 
     def test_a_number_stays_when_the_style_changes(self):
         show = r.MusicShow(seed=4)
         first = show.routine_at(3)[:2]
         show.set_style("ROCK")
         self.assertEqual(show.routine_at(5)[:2], first)
-
-    def test_karussell_sets_levels_and_ends_in_the_line(self):
-        show = r.MusicShow(seed=0)
-        show.set_style("CLUB")
-        for h in range(0, 16 * 60):
-            move, _, k = show.routine_at(h)
-            if move == "karussell":
-                self.assertNotEqual(show.levels(h + r.GREET, 0), None)
-                break
-        else:
-            self.fail("kein Karussell in 60 Nummern")
-        self.assertEqual(show.levels(0), FULL)
 
     def test_waiting_frame_is_one_figure(self):
         self.assertEqual(heads(r.waiting_frame()), [12])

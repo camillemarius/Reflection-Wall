@@ -84,34 +84,34 @@ class BeatTrackerTest(unittest.TestCase):
             if k % 11 == 0:
                 self.assertFalse(tracker.state(t).music, round(t, 1))
 
-    def test_music_keeps_going_through_a_short_quiet_bar(self):
-        x = np.concatenate([quiet(3), music(120, secs=10.0), quiet(2), music(120, secs=4.0, offset=0.1)])
+    def poll(self, x):
         tracker = BeatTracker(clock=lambda: 0.0)
         seen = []
         for k in range(len(x) // BLOCK):
             t = (k + 1) * BLOCK / SR
             tracker.feed(x[k * BLOCK:(k + 1) * BLOCK], t=t)
             if k % 11 == 0:
-                seen.append((t, tracker.state(t).music))
-        self.assertTrue(any(m for t, m in seen if t < 13.0))
-        self.assertTrue(all(m for t, m in seen if 12.0 <= t <= 17.0))  # zwei leise Sekunden
+                seen.append((t, tracker.state(t)))
+        return seen
 
-    def test_song_change_keeps_dancing_and_takes_the_new_tempo(self):
-        # Wie an der Wand um 12:26: Lied zu Ende, kurze Pause, naechstes Lied mit anderem Tempo
+    def test_pause_ends_the_music_quickly(self):
+        # Lied pausiert 4 s: nach hoechstens 1.5 s ist Schluss, und es bleibt still
+        x = np.concatenate([quiet(2), music(120, secs=10.0), quiet(4, seed=8)])
+        seen = self.poll(x)
+        self.assertTrue(any(st.music for t, st in seen if t < 12.0))
+        self.assertTrue(all(not st.music for t, st in seen if t >= 13.5))
+
+    def test_song_change_stops_then_takes_the_new_tempo(self):
+        # Wie an der Wand: Lied zu Ende, 2 s Pause, naechstes Lied mit anderem Tempo
         x = np.concatenate([quiet(2), music(118, secs=12.0), quiet(2, seed=8),
-                            music(105, secs=12.0, seed=2)])
-        tracker = BeatTracker(clock=lambda: 0.0)
-        seen = []
-        for k in range(len(x) // BLOCK):
-            t = (k + 1) * BLOCK / SR
-            tracker.feed(x[k * BLOCK:(k + 1) * BLOCK], t=t)
-            if k % 11 == 0:
-                state = tracker.state(t)
-                seen.append((t, state.music, state.bpm))
-        start = next(t for t, m, _ in seen if m)
+                            music(105, secs=14.0, seed=2)])
+        seen = self.poll(x)
+        start = next(t for t, st in seen if st.music)
         self.assertLess(start - 2.0, 6.0)  # Musik nach hoechstens 6 s erkannt
-        self.assertTrue(all(m for t, m, _ in seen if t >= start))  # durch die Pause hindurch
-        late = [b for t, m, b in seen if t > 16.0 + 7.0]
+        self.assertTrue(any(not st.music for t, st in seen if 14.0 < t < 16.2))  # Pause gesehen
+        back = next(t for t, st in seen if t > 16.0 and st.music)
+        self.assertLess(back - 16.0, 7.0)  # das neue Lied nach hoechstens 7 s
+        late = [st.bpm for t, st in seen if t > back + 1.0]
         self.assertTrue(all(abs(b - 105) < 1.5 for b in late), late[:5])
 
     def test_loud_part_without_clear_beat_keeps_tempo_and_beat(self):
