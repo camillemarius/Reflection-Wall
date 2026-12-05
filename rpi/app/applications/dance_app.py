@@ -388,7 +388,7 @@ def show_levels(h: int, q: int = 0) -> tuple:
 
 HINT_AFTER_S = 8.0    # so lange ohne Musik, bis die Wand fragt
 HINT_S = 3.0          # so lange steht die Frage da
-HINT_EVERY_S = 30.0   # danach fragt sie erst wieder nach dieser Zeit
+HINT_EVERY_S = 10.0   # danach fragt sie wieder nach dieser Zeit, solange es still bleibt
 HINT = ["", center("TANZT DU ETWA"), center("OHNE MUSIK"), ""]
 FOLLOW = 0.2          # so schnell folgt das Tempo der Musik (Anteil je Bild)
 PULL = 1.0            # Phasenfehler * PULL = wie viel schneller oder langsamer die Show laeuft
@@ -402,8 +402,9 @@ def default_beat():
 
 class DanceApp:
     """Die Show laeuft im Takt der Musik, die das Mikrofon hoert (beat_factory). Ohne Musik
-    tanzen die Figuren mit BPM weiter und die Wand fragt: TANZT DU ETWA OHNE MUSIK. Ohne
-    Mikrofon (beat_factory None oder Fehler) laeuft die Show wie frueher mit festem Tempo.
+    stehen die Figuren still, und die Wand fragt: TANZT DU ETWA OHNE MUSIK (Owner 2026-12-05:
+    ohne Musik soll niemand tanzen). Ohne Mikrofon (beat_factory None oder Fehler) laeuft die
+    Show wie frueher mit festem Tempo.
 
     Gezaehlt wird in Halbtakten (pos): ein Schlag = zwei Halbtakte. Das Tempo folgt der
     erkannten Musik weich; liegt die Show vor oder hinter dem Schlag, laeuft sie etwas
@@ -464,11 +465,10 @@ class DanceApp:
                         new_rate = bpm / 30.0 * (1.0 + PULL * err)
                     else:
                         if quiet_since is None:
-                            log.info("Keine Musik mehr; die Show laeuft mit %d BPM", BPM)
+                            log.info("Keine Musik mehr; die Figuren warten")
                             quiet_since = now
                             next_hint = max(next_hint, now + HINT_AFTER_S)
-                        bpm += FOLLOW * (BPM - bpm)
-                        new_rate = bpm / 30.0
+                        new_rate = 0.0  # stillstehen, bis Musik kommt
                     base_pos, base_t, rate = pos, now, new_rate
                     if quiet_since is not None and now >= next_hint:
                         if set_levels and last_levels != FULL:
@@ -494,7 +494,10 @@ class DanceApp:
                     if q == 0 or cells != last_cells:  # auf jeden Halbtakt ein Bild, dazwischen nur Neues
                         ctx.display.show_cells(cells)
                         last_cells = cells
-                wait = max(((tick + 1) / SUB - pos) / rate, 0.0) + 1e-6  # knapp danach
+                if rate > 0:
+                    wait = max(((tick + 1) / SUB - pos) / rate, 0.0) + 1e-6  # knapp danach
+                else:
+                    wait = TICK_S
                 if beat is not None:
                     wait = min(wait, TICK_S)
                 if ctx.wait_button(timeout=wait) == BT5:

@@ -66,6 +66,34 @@ class BeatTrackerTest(unittest.TestCase):
             x[i:i + int(0.15 * SR)] += rng.normal(0, 0.1, int(0.15 * SR))
         self.assertFalse(track(x.astype(np.float32))[0].music)
 
+    def test_faint_regular_ticking_in_a_quiet_room_is_no_music(self):
+        # Wie am 5.12. an der Wand: ein leises, regelmaessiges Geraeusch galt kurz als 82 BPM
+        rng = np.random.default_rng(9)
+        x = rng.normal(0, 0.005, 12 * SR)  # Raum etwa -46 dBFS
+        click = rng.normal(0, 0.02, int(0.01 * SR))
+        beat = 0.2
+        while beat < 11.9:
+            i = int(beat * SR)
+            x[i:i + len(click)] += click
+            beat += 60 / 82
+        tracker = BeatTracker(clock=lambda: 0.0)
+        for k in range(len(x) // BLOCK):
+            tracker.feed(x[k * BLOCK:(k + 1) * BLOCK].astype(np.float32), t=(k + 1) * BLOCK / SR)
+            if k % 11 == 0:  # wie die Tanz-App: laufend nachfragen
+                self.assertFalse(tracker.state((k + 1) * BLOCK / SR).music, k)
+
+    def test_music_after_quiet_room_is_found(self):
+        rng = np.random.default_rng(4)
+        quiet = rng.normal(0, 0.005, 6 * SR).astype(np.float32)
+        x = np.concatenate([quiet, music(120, noise=0.005) * 0.3])  # leise Musik, etwa -30 dBFS
+        tracker = BeatTracker(clock=lambda: 0.0)
+        for k in range(len(x) // BLOCK):
+            t = (k + 1) * BLOCK / SR
+            tracker.feed(x[k * BLOCK:(k + 1) * BLOCK], t=t)
+            state = tracker.state(t)
+        self.assertTrue(state.music)
+        self.assertLess(abs(state.bpm - 120), 1.0)
+
     def test_needs_a_few_seconds_first(self):
         state, _ = track(music(120, secs=2.0))
         self.assertFalse(state.music)

@@ -19,8 +19,13 @@ BLOCK = 1024
 HISTORY_S = 8.0
 BPM_MIN, BPM_MAX = 80.0, 160.0
 PREFER_BPM = 116.0
-MUSIC_ON = 0.30    # Klarheit des Takts (0..1), ab der Musik gilt ...
-MUSIC_OFF = 0.20   # ... und unter der sie wieder als still gilt
+MUSIC_ON = 0.50    # Klarheit des Takts (0..1), ab der Musik gilt ...
+MUSIC_OFF = 0.35   # ... und unter der sie wieder als still gilt (Owner 2026-12-05: 0.30 war zu
+                   # frueh, ein Geraeusch im Raum galt kurz als Musik mit 82 BPM)
+LOUDER_DB = 6.0    # Musik ist mindestens so viel lauter als die Ruhe im Raum ...
+LOUD_DB = -35.0    # ... oder ohnehin so laut (dBFS), auch wenn sie schon beim Start lief
+LEVEL_S = 4.0      # Lautstaerke: mittlere Energie der letzten Sekunden
+FLOOR_RISE_DB = 0.025  # je Schaetzung (4 je Sekunde): die Ruhe darf langsam lauter werden
 MIN_BEAT_S = 4.0   # so viel Ton braucht es mindestens fuer eine Schaetzung
 UPDATE_S = 0.25
 MAX_HZ = 8000.0
@@ -48,6 +53,8 @@ class BeatTracker:
         self._prev = None
         self._env = deque(maxlen=int(HISTORY_S * self._rate))
         self._low = deque(maxlen=int(HISTORY_S * self._rate))
+        self._levels = deque(maxlen=int(HISTORY_S * self._rate))
+        self._floor = None
         self._last_t = None
         self._lock = threading.Lock()
         self._music = False
@@ -63,7 +70,9 @@ class BeatTracker:
         rise = np.zeros_like(mag) if self._prev is None else np.maximum(0.0, mag - self._prev)
         self._prev = mag
         low = float(rise[:self._bass].sum())
+        level = 10.0 * math.log10(float(np.mean(x * x)) + 1e-12)
         with self._lock:
+            self._levels.append(level)
             self._env.append(float(rise.sum()) + (BASS_WEIGHT - 1.0) * low)
             self._low.append(low)
             self._last_t = self._clock() if t is None else t
@@ -75,8 +84,12 @@ class BeatTracker:
         with self._lock:
             env = np.array(self._env, dtype=float)
             low = np.array(self._low, dtype=float)
+            levels = np.array(self._levels, dtype=float)
             last_t = self._last_t
+        loud = self._loud(levels)
         self._cached = self._estimate(env, low, last_t)
+        if not loud:
+            self._music = False
         self._cached_at = now
         return self._with_phase(self._cached, now)
 
@@ -86,6 +99,17 @@ class BeatTracker:
             return BeatState(bpm, 0.0, False, clarity)
         phase = ((now - beat_t) * bpm / 60.0) % 1.0
         return BeatState(bpm, phase, self._music, clarity)
+
+    def _loud(self, levels) -> bool:
+        """Ist es deutlich lauter als die Ruhe im Raum (oder ohnehin laut)?"""
+        if len(levels) == 0:
+            return False
+        def mean_db(part):  # mittlere Energie: ein Median uebersaehe Schlagzeug zwischen Pausen
+            return 10.0 * math.log10(float(np.mean(10.0 ** (part / 10.0))) + 1e-12)
+        recent = mean_db(levels[-int(LEVEL_S * self._rate):])
+        second = mean_db(levels[-int(self._rate):])
+        self._floor = second if self._floor is None else min(self._floor + FLOOR_RISE_DB, second)
+        return recent >= self._floor + LOUDER_DB or recent >= LOUD_DB
 
     @staticmethod
     def _refine(acf, lag: int) -> float:
