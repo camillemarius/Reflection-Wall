@@ -393,6 +393,7 @@ HINT = ["", center("TANZT DU ETWA"), center("OHNE MUSIK"), ""]
 FOLLOW = 0.2          # so schnell folgt das Tempo der Musik (Anteil je Bild)
 PULL = 0.5            # Phasenfehler * PULL = wie viel schneller oder langsamer die Show laeuft
 TICK_S = 0.05         # mit Mikrofon: so oft wird nachgefuehrt, auch zwischen den Bildern
+STYLE_HOLD_S = 10.0   # so lange muss ein neuer Tanzstil anhalten, bevor er gilt
 REPORT_S = 5.0        # so oft schreibt die Show ins Log, was das Mikrofon hoert
 
 
@@ -454,6 +455,7 @@ class DanceApp:
         last_tick, last_cells, last_levels = None, None, FULL
         frame_of, levels_of = show_frame, show_levels
         heard_music = False
+        first_style, style_wish, style_since = True, None, start
         if beat is not None:
             # Mit Mikrofon: Tanz zur Musik, ohne Zuschauer (dance_routines)
             from app.applications.dance_routines import MusicShow, style_for, waiting_frame
@@ -480,9 +482,16 @@ class DanceApp:
                                 heard_music, last_tick = True, None
                         quiet_since = None
                         style = style_for(state.bpm, state.bass)
-                        if style != music_show.style:
+                        if style == music_show.style or style != style_wish:
+                            style_wish, style_since = style, now
+                        # Ein neuer Stil gilt erst, wenn er STYLE_HOLD_S anhaelt (an der Wand
+                        # lag ein Lied genau an der Grenze CLUB/ROCK und sprang hin und her);
+                        # beim ersten Takt gilt er sofort.
+                        if style != music_show.style and (first_style or
+                                                          now - style_since >= STYLE_HOLD_S):
                             log.info("Tanzstil %s (%.0f BPM, Bass %.2f)", style, state.bpm, state.bass)
                             music_show.set_style(style)
+                        first_style = False
                         bpm += FOLLOW * (state.bpm - bpm)
                         err = ((state.phase - (pos / 2) % 1.0 + 0.5) % 1.0) - 0.5
                         new_rate = bpm / 30.0 * (1.0 + PULL * err)

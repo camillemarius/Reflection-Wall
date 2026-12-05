@@ -526,3 +526,35 @@ class BeatDanceTest(unittest.TestCase):
         first = [round(t - 100.0, 6) for t in clock_ticks][:3]
         half = 30 / dance_app.BPM
         self.assertEqual([round(t / half) for t in first], [0, 1, 2])
+
+
+class StyleHoldTest(unittest.TestCase):
+    def run_with(self, bass_at, stop_at):
+        from app.applications import dance_routines
+
+        class Beat(FakeBeat):
+            def state(self, now):
+                st = super().state(now)
+                st.bass = bass_at(now - self.start_t)
+                return st
+        clock = FakeClock()
+        ctx = AppContext(LineDisplay(clock), Buttons(clock, None, stop_at), Activity(), StopSignal())
+        styles = []
+        original = dance_routines.MusicShow.set_style
+
+        def spy(show, style):
+            styles.append((round(clock.now - 100.0, 1), style))
+            return original(show, style)
+        with mock.patch.object(dance_routines.MusicShow, "set_style", spy):
+            with self.assertRaises(StopApp):
+                DanceApp(clock=clock, beat_factory=lambda: Beat(clock, bpm=128.0)).run(ctx)
+        return styles
+
+    def test_flickering_bass_does_not_flip_the_style(self):
+        styles = self.run_with(lambda t: 1.35 if int(t / 2) % 2 else 1.25, 40.0)
+        self.assertEqual(len(styles), 1)  # nur der erste Stil
+
+    def test_a_lasting_change_switches_after_ten_seconds(self):
+        styles = self.run_with(lambda t: 1.5 if t < 10 else 1.0, 30.0)
+        self.assertEqual([s for _, s in styles], ["CLUB", "ROCK"])
+        self.assertAlmostEqual(styles[1][0], 20.0, delta=0.5)
