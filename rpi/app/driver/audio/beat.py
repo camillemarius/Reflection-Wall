@@ -39,6 +39,8 @@ class BeatState:
     phase: float   # Bruchteil des laufenden Schlags, 0 = auf dem Schlag
     music: bool
     clarity: float
+    level_db: float = -120.0   # mittlere Energie der letzten Sekunden
+    floor_db: float = -120.0   # Ruhe im Raum
 
 
 class BeatTracker:
@@ -55,6 +57,7 @@ class BeatTracker:
         self._low = deque(maxlen=int(HISTORY_S * self._rate))
         self._levels = deque(maxlen=int(HISTORY_S * self._rate))
         self._floor = None
+        self._recent = -120.0
         self._last_t = None
         self._lock = threading.Lock()
         self._music = False
@@ -95,10 +98,11 @@ class BeatTracker:
 
     def _with_phase(self, est, now) -> BeatState:
         bpm, beat_t, clarity = est
+        floor = self._floor if self._floor is not None else -120.0
         if beat_t is None:
-            return BeatState(bpm, 0.0, False, clarity)
+            return BeatState(bpm, 0.0, False, clarity, self._recent, floor)
         phase = ((now - beat_t) * bpm / 60.0) % 1.0
-        return BeatState(bpm, phase, self._music, clarity)
+        return BeatState(bpm, phase, self._music, clarity, self._recent, floor)
 
     def _loud(self, levels) -> bool:
         """Ist es deutlich lauter als die Ruhe im Raum (oder ohnehin laut)?"""
@@ -107,6 +111,7 @@ class BeatTracker:
         def mean_db(part):  # mittlere Energie: ein Median uebersaehe Schlagzeug zwischen Pausen
             return 10.0 * math.log10(float(np.mean(10.0 ** (part / 10.0))) + 1e-12)
         recent = mean_db(levels[-int(LEVEL_S * self._rate):])
+        self._recent = recent
         second = mean_db(levels[-int(self._rate):])
         self._floor = second if self._floor is None else min(self._floor + FLOOR_RISE_DB, second)
         return recent >= self._floor + LOUDER_DB or recent >= LOUD_DB

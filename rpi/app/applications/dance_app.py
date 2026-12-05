@@ -393,6 +393,7 @@ HINT = ["", center("TANZT DU ETWA"), center("OHNE MUSIK"), ""]
 FOLLOW = 0.2          # so schnell folgt das Tempo der Musik (Anteil je Bild)
 PULL = 1.0            # Phasenfehler * PULL = wie viel schneller oder langsamer die Show laeuft
 TICK_S = 0.05         # mit Mikrofon: so oft wird nachgefuehrt, auch zwischen den Bildern
+REPORT_S = 5.0        # so oft schreibt die Show ins Log, was das Mikrofon hoert
 
 
 def default_beat():
@@ -449,6 +450,7 @@ class DanceApp:
         rate = BPM / 30.0  # Halbtakte je Sekunde
         bpm = float(BPM)
         quiet_since, next_hint = start, start + HINT_AFTER_S
+        next_report = start
         last_tick, last_cells, last_levels = None, None, FULL
         try:
             while True:
@@ -456,6 +458,11 @@ class DanceApp:
                 pos = base_pos + (now - base_t) * rate
                 if beat is not None:
                     state = beat.state(now)
+                    if now >= next_report:
+                        next_report = now + REPORT_S
+                        log.info("Takt: %s, %.0f BPM, Klarheit %.2f, Pegel %.0f dB, Ruhe %.0f dB",
+                                 "Musik" if state.music else "still", state.bpm, state.clarity,
+                                 state.level_db, state.floor_db)
                     if state.music:
                         if quiet_since is not None:
                             log.info("Musik erkannt: %.0f BPM (Klarheit %.2f)", state.bpm, state.clarity)
