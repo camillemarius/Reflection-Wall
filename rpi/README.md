@@ -178,6 +178,16 @@ Die einzelnen Komponenten lassen sich in `tests/<Komponente>/` getrennt testen (
 
 Dieser Abschnitt ist ungeprüft bis zur Abnahme am Gerät. Am Pi der Wand ist alles hier seit Teil 0 (2026-11-01) eingerichtet: Gruppen, `sudo` ohne Passwort, die Unit mit dem venv `~/.venvs/reflection-wall-rpi`. Die Unit ist aktiviert und startet beim nächsten Booten.
 
+Die WLAN-Wache (`rpi/systemd/wlan-wache.*`) prüft alle 30 s, ob der Router antwortet, und verbindet das WLAN neu, wenn er zweimal hintereinander schweigt. Installieren:
+
+```bash
+sudo install -m 755 rpi/systemd/wlan-wache.sh /usr/local/bin/
+sudo cp rpi/systemd/wlan-wache.service rpi/systemd/wlan-wache.timer /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now wlan-wache.timer
+```
+
+Abschalten: `sudo systemctl disable --now wlan-wache.timer`.
+
 Die Unit liegt unter `rpi/systemd/reflection-wall.service`. Sie startet `python -m app.main` ohne `--pc`. Im Repository-Ordner auf dem Pi:
 
 ```bash

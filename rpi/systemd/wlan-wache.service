@@ -1,0 +1,7 @@
+[Unit]
+Description=WLAN-Wache: baut die Verbindung neu auf, wenn der Router nicht antwortet
+After=NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/wlan-wache.sh
