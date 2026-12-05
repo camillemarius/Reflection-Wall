@@ -11,6 +11,7 @@ from dotenv import load_dotenv
 from app.applications.animations_app import AnimationsApp
 from app.applications.archive_app import ArchiveApp
 from app.applications.chat_app import ChatApp
+from app.applications.clock_app import ClockApp
 from app.applications.dance_app import DanceApp, default_beat
 from app.applications.eyes_app import EyesApp
 from app.applications.pegel_app import PegelApp
@@ -37,7 +38,8 @@ from app.ui.activity import Activity, idle_minutes_from_env
 from app.ui.app_host import DEFAULT_CONFIG_DIR, StopSignal
 from app.ui.buttons import ExpanderButtons, KeyboardButtons, QueueButtons, _SmbusReader
 from app.ui.link_dispatch import LinkDispatcher
-from app.ui.shell import Shell
+from app.ui.attract import AttractApp
+from app.ui.shell import Group, Shell, flatten
 
 log = logging.getLogger(__name__)
 
@@ -77,25 +79,43 @@ START_APP_ENV = "START_APP"  # Menuepunkt, der beim Start sofort laeuft (leer: M
 
 
 def build_apps(config_dir, radar_app=None, radar_setup_app=None):
-    """Hauptmenue und Einstellungen in der Reihenfolge der Spezifikation."""
+    """Hauptmenue (in Gruppen) und Einstellungen.
+
+    Oben stehen nur fuenf Punkte, damit die Wand mit vier Zeilen uebersichtlich bleibt:
+    NACHDENKEN, MUSIK, SPIELEN, UHR und EINSTELLUNGEN (das haengt die Shell an).
+    """
     chat = ChatApp(free_ram=quote_ai.unload)
     apps = [
-        chat,
-        QuizApp(),
-        ReflectionApp(config_dir=config_dir, free_ram=chat.release),
-        ArchiveApp(config_dir=config_dir),
-        radar_app if radar_app is not None else RadarPcPlaceholder(),
-        StickmanApp(),
-        DanceApp(beat_factory=default_beat, free_mic=chat.release),
-        AnimationsApp(),
-        RunnerApp(),
-        PegelApp(free_mic=chat.release),
-        TunerApp(free_mic=chat.release),
-        EyesApp(free_mic=chat.release),
+        Group("NACHDENKEN", [
+            ReflectionApp(config_dir=config_dir, free_ram=chat.release),
+            ArchiveApp(config_dir=config_dir),
+            chat,
+            QuizApp(),
+        ]),
+        Group("MUSIK", [
+            DanceApp(beat_factory=default_beat, free_mic=chat.release),
+            PegelApp(free_mic=chat.release),
+            TunerApp(free_mic=chat.release),
+        ]),
+        Group("SPIELEN", [
+            RunnerApp(),
+            EyesApp(free_mic=chat.release),
+            AnimationsApp(),
+            StickmanApp(),
+            radar_app if radar_app is not None else RadarPcPlaceholder(),
+        ]),
+        ClockApp(),
     ]
     settings = [ThemaApp(server_factory=default_server_factory(config_dir)),
                 radar_setup_app if radar_setup_app is not None else RadarSetupPlaceholder()]
     return apps, settings
+
+
+def build_attract(apps):
+    """Ruhebild fuer das unberuehrte Menue: abwechselnd Uhr und Augen."""
+    by_name = {getattr(app, "name", ""): app for app in flatten(apps)}
+    chosen = [by_name[n] for n in ("UHR", "AUGEN") if n in by_name]
+    return AttractApp(chosen) if chosen else None
 
 
 def _log_shutdown() -> None:
@@ -116,7 +136,8 @@ def run_wall(display, buttons, activity, stop_event, link=None, radar_factory=No
     apps, settings = build_apps(config_dir, radar_factory() if radar_factory else None,
                                 radar_setup_factory() if radar_setup_factory else None)
     shell = Shell(display, buttons, apps, settings, activity, stop_event,
-                  display_released=display_released, start_app=os.environ.get(START_APP_ENV))
+                  display_released=display_released, start_app=os.environ.get(START_APP_ENV),
+                  attract=build_attract(apps))
     own = None  # eigener Dispatcher, nur ohne den von main()
     if dispatcher is None and link is not None:
         own = LinkDispatcher(link, buttons, activity, stop_event, shell.display_released,

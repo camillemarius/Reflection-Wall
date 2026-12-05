@@ -24,6 +24,20 @@ Im PC-Modus stehen die Ziffern 6, 5 und 4 für diese Tasten.
 
 ## Menü
 
+Oben stehen nur fünf Punkte, die Anwendungen liegen in Gruppen:
+
+| Gruppe | Darin |
+|---|---|
+| NACHDENKEN | REFLECTION, GEDANKEN, CHAT, QUIZ |
+| MUSIK | TANZ 3D, LAUTSTAERKE, STIMMGERAET |
+| SPIELEN | SPIEL, AUGEN, ANIMATIONEN, STRICHMAENNCHEN, RADAR |
+| UHR | Wortuhr (ES IST VIERTEL NACH DREI), Datum und Zeit |
+| EINSTELLUNGEN | THEMA AENDERN, RADAR EINRICHTEN |
+
+Überall gleich: BT6 weiter, BT5 wählen, BT4 zurück. Beim Start einer Anwendung zeigt die Wand 2 s ihren Namen und ihre Tasten (eine Taste überspringt das, BT4 bricht ab). Bleibt das Menü 90 s unberührt, läuft ein Ruhebild: abwechselnd UHR und AUGEN, jede Minute wechselnd; eine Taste führt zurück ins Menü.
+
+### Die Anwendungen
+
 | Punkt | Was er tut | Datei |
 |---|---|---|
 | CHAT | Sprachassistent: BT5 startet und beendet die Aufnahme (nach 60 s endet sie von selbst), Spracherkennung, Groq-LLM, Anzeige und Sprachausgabe. Die Antwort bleibt stehen, bis BT5 wieder `BT5 UND SPRECHEN` zeigt. | `applications/chat_app.py` |

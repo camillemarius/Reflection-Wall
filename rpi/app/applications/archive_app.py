@@ -26,6 +26,7 @@ def header_lines(number: int, total: int, entry: dict) -> list:
 
 class ArchiveApp:
     name = "GEDANKEN"
+    hint = "BT5 AELTER BT6 NEUER"
 
     def __init__(self, config_dir=DEFAULT_CONFIG_DIR) -> None:
         self._config_dir = config_dir

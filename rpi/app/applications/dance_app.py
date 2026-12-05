@@ -421,6 +421,7 @@ class DanceApp:
     """
 
     name = "TANZ 3D"
+    hint = "MUSIK AN BT5 NEU"
 
     def __init__(self, clock=time.monotonic, beat_factory=None, free_mic=None) -> None:
         self._clock = clock

@@ -347,17 +347,25 @@ class WallRun:
 
 class BuildAppsTest(unittest.TestCase):
     def test_names_in_order(self):
+        from app.ui.shell import Group, flatten
         apps, settings = app_main.build_apps("cfg")
-        self.assertEqual([a.name for a in apps],
-                         ["CHAT", "QUIZ", "REFLECTION", "GEDANKEN", "RADAR", "STRICHMAENNCHEN",
-                          "TANZ 3D", "ANIMATIONEN", "SPIEL", "LAUTSTAERKE", "STIMMGERAET",
-                          "AUGEN"])
+        self.assertEqual([a.name for a in apps], ["NACHDENKEN", "MUSIK", "SPIELEN", "UHR"])
+        groups = {a.name: [x.name for x in a.apps] for a in apps if isinstance(a, Group)}
+        self.assertEqual(groups, {
+            "NACHDENKEN": ["REFLECTION", "GEDANKEN", "CHAT", "QUIZ"],
+            "MUSIK": ["TANZ 3D", "LAUTSTAERKE", "STIMMGERAET"],
+            "SPIELEN": ["SPIEL", "AUGEN", "ANIMATIONEN", "STRICHMAENNCHEN", "RADAR"],
+        })
+        self.assertEqual(len(flatten(apps)), 13)
         self.assertEqual([a.name for a in settings], ["THEMA AENDERN", "RADAR EINRICHTEN"])
+        attract = app_main.build_attract(apps)
+        self.assertEqual([a.name for a in attract._apps], ["UHR", "AUGEN"])
 
     def test_radar_app_is_taken_from_argument(self):
+        from app.ui.shell import flatten
         radar = FakeApp("RADAR")
         apps, _ = app_main.build_apps("cfg", radar_app=radar)
-        self.assertIs(apps[4], radar)
+        self.assertIn(radar, flatten(apps))
 
     def test_radar_setup_app_is_taken_from_argument(self):
         setup = FakeApp("RADAR EINRICHTEN")

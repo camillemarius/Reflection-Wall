@@ -52,6 +52,7 @@ def idle_frame() -> list:
 
 class TunerApp:
     name = "STIMMGERAET"
+    hint = "TON SPIELEN"
 
     def __init__(self, mic_factory=_default_mic, free_mic=None,
                  clock: Callable[[], float] = time.monotonic, fps: int = FPS) -> None:

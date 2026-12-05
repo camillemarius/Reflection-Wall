@@ -90,6 +90,7 @@ def draw_level(level: int, peak: int) -> list:
 
 class PegelApp:
     name = "LAUTSTAERKE"
+    hint = "BT5 ANSICHT"
 
     def __init__(self, mic_factory=_default_mic, free_mic=None,
                  clock: Callable[[], float] = time.monotonic, fps: int = FPS) -> None:

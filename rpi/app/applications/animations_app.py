@@ -142,6 +142,7 @@ _STATELESS = {"equalizer": _eq_frame, "welle": _welle_frame, "tunnel": _tunnel_f
 
 class AnimationsApp:
     name = "ANIMATIONEN"
+    hint = "BT6 NAECHSTE"
 
     def __init__(self, clock=time.monotonic, rng=None) -> None:
         self._clock = clock

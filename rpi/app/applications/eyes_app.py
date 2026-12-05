@@ -110,6 +110,7 @@ def face(kind: str, px: int = 1, phase: float = 0.0, z: int = 0) -> list:
 
 class EyesApp:
     name = "AUGEN"
+    hint = "BT5 ZWINKERN"
 
     def __init__(self, sense_factory=_default_sense, free_mic=None,
                  clock: Callable[[], float] = time.monotonic, rng=None, fps: int = FPS) -> None:

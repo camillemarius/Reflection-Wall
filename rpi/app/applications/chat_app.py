@@ -31,6 +31,7 @@ def _default_speaker():
 
 class ChatApp:
     name = "CHAT"
+    hint = "BT5 SPRECHEN"
 
     def __init__(self, recorder_factory=_default_recorder, ask=None, speaker=None,
                  clock: Callable[[], float] = time.monotonic,

@@ -27,6 +27,7 @@ def _fits(quiz: dict) -> bool:
 
 class QuizApp:
     name = "QUIZ"
+    hint = "BT5 TIPP UND LOESUNG"
 
     def __init__(self, generator_factory=_default_generator) -> None:
         self._factory = generator_factory
