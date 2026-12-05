@@ -1,7 +1,7 @@
 import datetime
 import unittest
 
-from app.applications.clock_app import DIGIT_COLS, big_time, clock_lines, words
+from app.applications.clock_app import DIGIT_COLS, DIGIT_W, big_time, clock_lines, words
 
 
 def at(h, m):
@@ -33,11 +33,11 @@ class BigTimeTest(unittest.TestCase):
     def test_digits_fill_all_four_rows(self):
         b = big_time(at(20, 25))
         for x in DIGIT_COLS:
-            self.assertTrue(all(any(b[r * 24 + c] for c in range(x, x + 4)) for r in range(4)), x)
+            self.assertTrue(all(any(b[r * 24 + c] for c in range(x, x + DIGIT_W)) for r in range(4)), x)
 
     def test_leading_zero_of_the_hour_stays_dark(self):
         b = big_time(at(9, 7))
-        self.assertFalse(any(b[r * 24 + c] for r in range(4) for c in range(DIGIT_COLS[0], DIGIT_COLS[0] + 4)))
+        self.assertFalse(any(b[r * 24 + c] for r in range(4) for c in range(DIGIT_COLS[0], DIGIT_COLS[0] + DIGIT_W)))
 
     def test_colon_blinks_and_digits_differ(self):
         self.assertNotEqual(big_time(at(12, 0), True), big_time(at(12, 0), False))

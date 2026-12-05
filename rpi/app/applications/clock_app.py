@@ -1,5 +1,5 @@
 # applications/clock_app.py
-# UHR: die Zeit in riesigen Ziffern ueber alle vier Zeilen, aus Segmenten gebaut wie eine
+# UHR: die Zeit in grossen Ziffern ueber alle vier Zeilen, aus Segmenten gebaut wie eine
 # grosse Siebensegment-Anzeige (Owner 2026-12-05: "einfach die Zahl in gross ... ohne Datum").
 # Der Doppelpunkt blinkt im Sekundentakt. BT5 wechselt zur Wortuhr (ES IST VIERTEL NACH DREI).
 import datetime
@@ -9,13 +9,15 @@ from app.driver.display.segments import A, B, C, COLS, D1, D2, E, F, G1, G2, new
 from app.driver.display.text_layout import CHARS_PER_ROW, wrap
 from app.ui.buttons import BT5
 
-# Grosse Ziffer: 4 Stellen breit, 4 Zeilen hoch. a oben, b/c rechts, d unten, e/f links, g Mitte
+# Ziffer: 2 Stellen breit, 4 Zeilen hoch (normale Proportionen; 4 breit war zu breit, 5.12.).
+# a oben, b/c rechts, d unten, e/f links, g Mitte
 DIGIT_SEGS = {
     "0": "abcdef", "1": "bc", "2": "abged", "3": "abgcd", "4": "fgbc", "5": "afgcd",
     "6": "afgedc", "7": "abc", "8": "abcdefg", "9": "abcdfg",
 }
-DIGIT_COLS = (2, 7, 14, 19)   # vier Ziffern; der Doppelpunkt steht in Spalte 12
-COLON_COL = 12
+DIGIT_W = 2
+DIGIT_COLS = (5, 8, 13, 16)   # vier Ziffern, mittig; der Doppelpunkt steht in Spalte 11
+COLON_COL = 11
 
 HOURS = ("ZWOELF", "EINS", "ZWEI", "DREI", "VIER", "FUENF", "SECHS", "SIEBEN", "ACHT", "NEUN",
          "ZEHN", "ELF")
@@ -56,9 +58,9 @@ def _put(b, row, col, mask):
 
 
 def big_digit(b, x, ch):
-    """Ziffer ch mit der linken Kante in Spalte x (Spalten x..x+3)."""
+    """Ziffer ch mit der linken Kante in Spalte x (Spalten x..x+DIGIT_W-1)."""
     segs = DIGIT_SEGS.get(ch, "")
-    for col in range(x, x + 4):
+    for col in range(x, x + DIGIT_W):
         if "a" in segs:
             _put(b, 0, col, A)
         if "g" in segs:
@@ -70,7 +72,7 @@ def big_digit(b, x, ch):
             if left in segs:
                 _put(b, row, x, E | F)
             if right in segs:
-                _put(b, row, x + 3, B | C)
+                _put(b, row, x + DIGIT_W - 1, B | C)
 
 
 def big_time(now: datetime.datetime, colon: bool = True) -> list:
