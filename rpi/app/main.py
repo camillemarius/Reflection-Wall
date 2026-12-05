@@ -9,8 +9,9 @@ import time
 from dotenv import load_dotenv
 
 from app.applications.animations_app import AnimationsApp
+from app.applications.archive_app import ArchiveApp
 from app.applications.chat_app import ChatApp
-from app.applications.dance_app import DanceApp
+from app.applications.dance_app import DanceApp, default_beat
 from app.applications.pegel_app import PegelApp
 from app.applications.quiz_app import QuizApp
 from app.applications.radar_app import RadarApp
@@ -19,6 +20,7 @@ from app.applications.reflection_app import ReflectionApp
 from app.applications.runner_app import RunnerApp
 from app.applications.settings_apps import RadarSetupPlaceholder, ThemaApp, default_server_factory
 from app.applications.stickman_app import StickmanApp
+from app.applications.tuner_app import TunerApp
 from app.driver.bus_rule import BusGuard
 from app.driver.chatbot import localAPI, quote_ai
 from app.driver.display.terminal_display import TerminalDisplay
@@ -80,12 +82,14 @@ def build_apps(config_dir, radar_app=None, radar_setup_app=None):
         chat,
         QuizApp(),
         ReflectionApp(config_dir=config_dir, free_ram=chat.release),
+        ArchiveApp(config_dir=config_dir),
         radar_app if radar_app is not None else RadarPcPlaceholder(),
         StickmanApp(),
-        DanceApp(),
+        DanceApp(beat_factory=default_beat, free_mic=chat.release),
         AnimationsApp(),
         RunnerApp(),
         PegelApp(free_mic=chat.release),
+        TunerApp(free_mic=chat.release),
     ]
     settings = [ThemaApp(server_factory=default_server_factory(config_dir)),
                 radar_setup_app if radar_setup_app is not None else RadarSetupPlaceholder()]

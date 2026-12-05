@@ -73,3 +73,35 @@ class TopicsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ArchiveTest(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        self._tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self._tmp.name)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def test_without_archive_the_last_thoughts_count_without_date(self):
+        topics.save_thoughts(self.dir, ["Eins", "Zwei"])
+        self.assertEqual(topics.read_archive(self.dir),
+                         [{"datum": None, "thema": "", "gedanke": "Eins"},
+                          {"datum": None, "thema": "", "gedanke": "Zwei"}])
+
+    def test_append_keeps_order_and_skips_broken_lines(self):
+        import datetime
+        topics.append_archive(self.dir, datetime.date(2026, 12, 5), "Mut", "Eins  zwei")
+        with open(self.dir / topics.ARCHIVE_FILE, "a", encoding="utf-8") as handle:
+            handle.write('{"datum": "2026-12-0\n')  # Stromausfall mitten im Schreiben
+        topics.append_archive(self.dir, datetime.date(2026, 12, 6), "Mut", "Über allem")
+        archive = topics.read_archive(self.dir)
+        self.assertEqual([e["gedanke"] for e in archive], ["Eins zwei", "Über allem"])
+        self.assertEqual(archive[1]["datum"], datetime.date(2026, 12, 6))
+        self.assertEqual(len(archive), 2)
+
+    def test_empty_archive_file_means_no_thoughts(self):
+        topics.save_thoughts(self.dir, ["Eins"])
+        (self.dir / topics.ARCHIVE_FILE).write_text("", encoding="utf-8")
+        self.assertEqual(topics.read_archive(self.dir), [])

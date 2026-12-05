@@ -32,6 +32,23 @@ def _default_mic():
     return MicRing()
 
 
+def open_mic(ctx, mic_factory, free_mic=None):
+    """Mikrofon fuer eine Anwendung: CHAT gibt es vorher frei (free_mic). Fehlt es, zeigt die
+    Wand KEIN MIKROFON, bis BT4 zurueckfuehrt."""
+    if free_mic is not None:
+        ctx.display.show_lines(PREPARING)
+        ctx.run_blocking(free_mic)
+    mic = mic_factory()
+    try:
+        mic.start()
+    except Exception:
+        log.exception("Mikrofon laesst sich nicht oeffnen")
+        ctx.display.show_lines(["KEIN MIKROFON", "BT4 ZURUECK"])
+        while True:
+            ctx.wait_button()
+    return mic
+
+
 def draw_columns(heights, peaks) -> list:
     """Ein Balken je Spalte, von unten; Hoehe 0..12. Spitze als einzelner Strich darueber."""
     buf = new_buffer()
@@ -82,17 +99,7 @@ class PegelApp:
         self._frame_s = 1.0 / fps
 
     def run(self, ctx) -> None:
-        if self._free_mic is not None:
-            ctx.display.show_lines(PREPARING)
-            ctx.run_blocking(self._free_mic)
-        mic = self._mic_factory()
-        try:
-            mic.start()
-        except Exception:
-            log.exception("Mikrofon laesst sich nicht oeffnen")
-            ctx.display.show_lines(["KEIN MIKROFON", "BT4 ZURUECK"])
-            while True:
-                ctx.wait_button()
+        mic = open_mic(ctx, self._mic_factory, self._free_mic)
         try:
             self._loop(ctx, mic)
         finally:

@@ -29,9 +29,12 @@ Im PC-Modus stehen die Ziffern 6, 5 und 4 für diese Tasten.
 | CHAT | Sprachassistent: BT5 startet und beendet die Aufnahme (nach 60 s endet sie von selbst), Spracherkennung, Groq-LLM, Anzeige und Sprachausgabe. Die Antwort bleibt stehen, bis BT5 wieder `BT5 UND SPRECHEN` zeigt. | `applications/chat_app.py` |
 | QUIZ | Quiz mit KI-generierten Fragen | `applications/quiz_app.py` |
 | REFLECTION | Ein Gedanke zum Thema aus `thema_hand.txt`. BT5 holt den nächsten, er baut auf dem vorigen auf. Beim Rechnen zählt die Wand Sekunden und Tokens, BT4 bricht ab. Nichts wird gespeichert. | `applications/reflection_app.py` |
+| GEDANKEN | Archiv aller Gedanken der Nacht mit Datum und Thema, der neueste zuerst. BT5 geht einen Tag zurück, BT6 einen vor. So sieht man, wie die Kette gewachsen ist. Die Datei ist `config/gedanken_archiv.jsonl`. | `applications/archive_app.py` |
 | RADAR | Radar-Anzeige mit dem HLK LD2410S, nur an der Wand | `applications/radar_app.py` |
 | STRICHMAENNCHEN | Strichmännchen-Animation | `applications/stickman_app.py` |
+| TANZ 3D | Tanz-Show der Figuren. Das Mikrofon erkennt den Takt der Musik (80 bis 160 BPM), die Figuren tanzen in diesem Tempo und auf dem Schlag. Ohne Musik tanzen sie mit 116 BPM, und nach 8 s fragt die Wand TANZT DU ETWA OHNE MUSIK. BT5 startet die Show neu. | `applications/dance_app.py` |
 | LAUTSTAERKE | Balkenanzeige wie an Partys: Das Mikrofon hört mit, eine FFT zerlegt den Ton in Frequenzbänder, jedes Band ist ein Balken. BT5 wechselt SPEKTRUM (24 Bänder), SPIEGEL (Bässe in der Mitte) und PEGEL (Gesamtlautstärke). Ein stiller Raum bleibt dunkel, lauter Ton zählt als Aktivität. | `applications/pegel_app.py` |
+| STIMMGERAET | Zeigt den gespielten oder gesungenen Ton mit deutschem Namen (CIS, H …), Frequenz, Abweichung in Cent und einem Zeiger. STIMMT ab 3 Cent. | `applications/tuner_app.py` |
 | EINSTELLUNGEN | THEMA AENDERN und RADAR EINRICHTEN (kommt später) | `applications/settings_apps.py` |
 
 Beim ersten Eintritt in CHAT lädt das Programm das Modell für die Spracherkennung. Dabei zeigt die Wand `MIKROFON WIRD VORBEREITET`. Danach bleibt das Modell geladen, bis REFLECTION das RAM für das grosse Modell braucht.

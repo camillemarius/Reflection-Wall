@@ -202,6 +202,19 @@ class MakeNightQuoteTest(unittest.TestCase):
         ask = FakeAsk(*["Mut ist der Stern"] * 3)
         self.assertEqual(night_quote.make_night_quote("", ask, self.dir), ("QUOTE", "Mut ist der Stern"))
 
+    def test_every_thought_goes_into_the_archive_with_date_and_topic(self):
+        import datetime
+        self.write("thema.txt", "Mut")
+        night_quote.make_night_quote("", FakeAsk("Eins"), self.dir,
+                                     archive_day=datetime.date(2026, 12, 5))
+        self.write("thema.txt", "Angst")
+        night_quote.make_night_quote("", FakeAsk("Zwei"), self.dir,
+                                     archive_day=datetime.date(2026, 12, 6))
+        night_quote.make_night_quote("", FakeAsk("x" * 200, "x" * 200, "x" * 200), self.dir)
+        archive = topics.read_archive(self.dir)
+        self.assertEqual([(e["datum"].day, e["thema"], e["gedanke"]) for e in archive],
+                         [(5, "Mut", "Eins"), (6, "Angst", "Zwei")])  # ein Fehler kommt nicht hinein
+
     def test_only_the_last_thoughts_stay(self):
         topics.save_thoughts(self.dir, [str(n) for n in range(30)])
         self.assertEqual(topics.read_thoughts(self.dir),

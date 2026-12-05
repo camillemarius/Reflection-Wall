@@ -1,5 +1,6 @@
 # driver/audio/mic.py
 # Mikrofon als Ringpuffer: der Stream schreibt laufend, latest() gibt die juengsten Werte.
+import logging
 import threading
 
 import numpy as np
@@ -7,6 +8,7 @@ import numpy as np
 from app.driver.audio.spectrum import FFT_SIZE, SAMPLE_RATE
 
 BLOCK = 1024
+log = logging.getLogger(__name__)
 
 
 class MicError(Exception):
@@ -15,13 +17,14 @@ class MicError(Exception):
 
 class MicRing:
     def __init__(self, sample_rate: int = SAMPLE_RATE, size: int = FFT_SIZE, device=None,
-                 stream_factory=None) -> None:
+                 stream_factory=None, on_block=None) -> None:
         self.sample_rate = sample_rate
         self._buf = np.zeros(size, dtype=np.float32)
         self._lock = threading.Lock()
         self._device = device
         self._stream_factory = stream_factory
         self._stream = None
+        self._on_block = on_block  # bekommt jeden Block (Takterkennung), im Thread des Streams
         self.blocks = 0  # Anzahl gelieferter Bloecke: steht sie still, liefert das Mikrofon nichts
 
     def _callback(self, indata, frames, time_info, status) -> None:
@@ -32,6 +35,11 @@ class MicRing:
             self._buf = np.roll(self._buf, -n)
             self._buf[-n:] = data[-n:]
             self.blocks += 1
+        if self._on_block is not None:
+            try:
+                self._on_block(data.copy())
+            except Exception:  # ein Fehler darf den Ton nicht anhalten
+                log.exception("Auswertung eines Tonblocks gescheitert")
 
     def start(self) -> None:
         factory = self._stream_factory

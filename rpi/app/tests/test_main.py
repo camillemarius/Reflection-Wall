@@ -349,14 +349,14 @@ class BuildAppsTest(unittest.TestCase):
     def test_names_in_order(self):
         apps, settings = app_main.build_apps("cfg")
         self.assertEqual([a.name for a in apps],
-                         ["CHAT", "QUIZ", "REFLECTION", "RADAR", "STRICHMAENNCHEN", "TANZ 3D",
-                          "ANIMATIONEN", "SPIEL", "LAUTSTAERKE"])
+                         ["CHAT", "QUIZ", "REFLECTION", "GEDANKEN", "RADAR", "STRICHMAENNCHEN",
+                          "TANZ 3D", "ANIMATIONEN", "SPIEL", "LAUTSTAERKE", "STIMMGERAET"])
         self.assertEqual([a.name for a in settings], ["THEMA AENDERN", "RADAR EINRICHTEN"])
 
     def test_radar_app_is_taken_from_argument(self):
         radar = FakeApp("RADAR")
         apps, _ = app_main.build_apps("cfg", radar_app=radar)
-        self.assertIs(apps[3], radar)
+        self.assertIs(apps[4], radar)
 
     def test_radar_setup_app_is_taken_from_argument(self):
         setup = FakeApp("RADAR EINRICHTEN")

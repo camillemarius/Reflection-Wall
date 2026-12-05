@@ -1,0 +1,194 @@
+# driver/audio/beat.py
+# Takterkennung fuer TANZ 3D. Je Block (1024 Werte, 43 je Sekunde) misst feed(), wie stark der
+# Klang neu einsetzt (spektraler Fluss: um wie viel die Frequenzen lauter geworden sind). Schlag-
+# zeug und Bass ergeben so eine Kurve mit Spitzen auf den Schlaegen. state() sucht in den letzten
+# acht Sekunden den Abstand, in dem sich die Spitzen wiederholen (Autokorrelation, 80 bis 160 BPM,
+# Tempi nahe 116 bevorzugt), und mit einem Kamm, wann der letzte Schlag war.
+import math
+import threading
+import time
+from collections import deque
+from dataclasses import dataclass
+from typing import Callable
+
+import numpy as np
+
+from app.driver.audio.spectrum import SAMPLE_RATE
+
+BLOCK = 1024
+HISTORY_S = 8.0
+BPM_MIN, BPM_MAX = 80.0, 160.0
+PREFER_BPM = 116.0
+MUSIC_ON = 0.30    # Klarheit des Takts (0..1), ab der Musik gilt ...
+MUSIC_OFF = 0.20   # ... und unter der sie wieder als still gilt
+MIN_BEAT_S = 4.0   # so viel Ton braucht es mindestens fuer eine Schaetzung
+UPDATE_S = 0.25
+MAX_HZ = 8000.0
+BASS_HZ = 200.0    # Bassdrum und Bass: hier sitzt der Schlag (die Hi-Hat liegt oft dazwischen)
+BASS_WEIGHT = 3.0  # fuer das Tempo zaehlt der Bass dreifach
+
+
+@dataclass
+class BeatState:
+    bpm: float
+    phase: float   # Bruchteil des laufenden Schlags, 0 = auf dem Schlag
+    music: bool
+    clarity: float
+
+
+class BeatTracker:
+    def __init__(self, sample_rate: int = SAMPLE_RATE, block: int = BLOCK,
+                 clock: Callable[[], float] = time.monotonic) -> None:
+        self._rate = sample_rate / block          # Kurvenpunkte je Sekunde
+        self._block = block
+        self._clock = clock
+        self._window = np.hanning(block).astype(np.float32)
+        self._top = int(MAX_HZ / (sample_rate / block))
+        self._bass = max(2, int(round(BASS_HZ / (sample_rate / block))))
+        self._prev = None
+        self._env = deque(maxlen=int(HISTORY_S * self._rate))
+        self._low = deque(maxlen=int(HISTORY_S * self._rate))
+        self._last_t = None
+        self._lock = threading.Lock()
+        self._music = False
+        self._cached = None
+        self._cached_at = None
+
+    def feed(self, block, t=None) -> None:
+        """Ein Block Ton (float, -1..1); t = Zeitpunkt seines Endes (sonst jetzt)."""
+        x = np.asarray(block, dtype=np.float32)[-self._block:]
+        if len(x) < self._block:
+            x = np.concatenate([np.zeros(self._block - len(x), dtype=np.float32), x])
+        mag = np.log1p(100.0 * np.abs(np.fft.rfft(x * self._window))[1:self._top])
+        rise = np.zeros_like(mag) if self._prev is None else np.maximum(0.0, mag - self._prev)
+        self._prev = mag
+        low = float(rise[:self._bass].sum())
+        with self._lock:
+            self._env.append(float(rise.sum()) + (BASS_WEIGHT - 1.0) * low)
+            self._low.append(low)
+            self._last_t = self._clock() if t is None else t
+
+    def state(self, now=None) -> BeatState:
+        now = self._clock() if now is None else now
+        if self._cached is not None and now - self._cached_at < UPDATE_S:
+            return self._with_phase(self._cached, now)
+        with self._lock:
+            env = np.array(self._env, dtype=float)
+            low = np.array(self._low, dtype=float)
+            last_t = self._last_t
+        self._cached = self._estimate(env, low, last_t)
+        self._cached_at = now
+        return self._with_phase(self._cached, now)
+
+    def _with_phase(self, est, now) -> BeatState:
+        bpm, beat_t, clarity = est
+        if beat_t is None:
+            return BeatState(bpm, 0.0, False, clarity)
+        phase = ((now - beat_t) * bpm / 60.0) % 1.0
+        return BeatState(bpm, phase, self._music, clarity)
+
+    @staticmethod
+    def _refine(acf, lag: int) -> float:
+        """Genauer: die Spitze beim vierfachen (sonst drei-, zweifachen) Abstand, geteilt."""
+        n = len(acf)
+        for m in (4, 3, 2, 1):
+            centre = m * lag
+            if centre + 3 >= n:
+                continue
+            lo, hi = max(1, centre - m), min(n - 2, centre + m)
+            i = lo + int(np.argmax(acf[lo:hi + 1]))
+            a, b, c = acf[i - 1], acf[i], acf[i + 1]
+            denom = a - 2 * b + c
+            return (i + (0.5 * (a - c) / denom if denom != 0 else 0.0)) / m
+        return float(lag)
+
+    def _tempo(self, curve):
+        """(Schlagabstand in Kurvenpunkten, Klarheit 0..1) oder None, wenn die Kurve flach ist."""
+        # Langsame Lautstaerkeaenderungen weg: nur was ueber dem gleitenden Mittel liegt
+        k = max(1, int(0.25 * self._rate))
+        local = np.convolve(curve, np.ones(k) / k, mode="same")
+        e = np.maximum(0.0, curve - local)
+        # Jeder Schlag ist ein einzelner Punkt; liegt der Abstand zwischen zwei Punkten,
+        # verfehlt die Suche ihn. Etwas breiter gemacht, trifft sie auch Bruchteile.
+        e = np.convolve(e, (0.25, 0.5, 0.25), mode="same")
+        e = e - e.mean()
+        n = len(e)
+        acf = np.correlate(e, e, mode="full")[n - 1:]
+        if acf[0] <= 0:
+            return None
+        acf = acf / acf[0]
+        lo = int(math.floor(60.0 * self._rate / BPM_MAX))
+        hi = int(math.ceil(60.0 * self._rate / BPM_MIN))
+
+        def at(x: float) -> float:  # Autokorrelation zwischen zwei Punkten
+            i = int(x)
+            if i + 1 >= n:
+                return 0.0
+            return float(acf[i] + (x - i) * (acf[i + 1] - acf[i]))
+
+        best, best_score = None, -1.0
+        for lag in np.arange(lo, hi + 0.01, 0.25):  # Viertelschritte: schnelle Tempi fallen
+            bpm = 60.0 * self._rate / lag             # sonst zwischen zwei Punkte
+            prior = math.exp(-0.5 * (math.log2(bpm / PREFER_BPM) / 0.4) ** 2)
+            # Der echte Schlag passt auf ein bis vier Schlaege und meist auf den halben (Hi-Hat).
+            # Ein falsches Tempo im Verhaeltnis 2:3 (1.5 Schlaege) passt nur auf jedes zweite
+            # Vielfache und nicht auf den halben Abstand.
+            multiples = [at(m * lag) for m in (1, 2, 3, 4) if m * lag < n - 1]
+            score = (sum(multiples) / len(multiples) + 0.5 * at(lag / 2)) * (0.6 + 0.4 * prior)
+            if score > best_score:
+                best, best_score = lag, score
+        return self._refine(acf, int(round(best))), float(max(0.0, at(best)))
+
+    def _estimate(self, env, low, last_t):
+        if len(env) < MIN_BEAT_S * self._rate or last_t is None:
+            self._music = False
+            return PREFER_BPM, None, 0.0
+        n = len(env)
+        # Zuerst der Bass allein: dort fehlt die Hi-Hat zwischen den Schlaegen, die sonst ein
+        # Tempo im Verhaeltnis 2:3 vortaeuschen kann. Ohne klaren Bass das ganze Spektrum.
+        found = self._tempo(low)
+        if found is None or found[1] < MUSIC_ON:
+            found = self._tempo(env) or found
+        if found is None:
+            self._music = False
+            return PREFER_BPM, None, 0.0
+        lag, clarity = found
+        if self._music:
+            self._music = clarity >= MUSIC_OFF
+        else:
+            self._music = clarity >= MUSIC_ON
+        bpm = 60.0 * self._rate / lag
+        # Kamm ueber dem Bass: wo liegen die Schlaege? Versatz p (Kurvenpunkte) vor dem letzten
+        comb = low if low.sum() > 0 else env
+        beats = int((n - 1) / lag)
+        best_p, best_sum = 0, -1.0
+        for p in range(int(math.ceil(lag))):
+            idx = [n - 1 - int(round(p + j * lag)) for j in range(beats)]
+            total = sum(comb[i] for i in idx if i >= 0)
+            if total > best_sum:
+                best_p, best_sum = p, total
+        beat_t = last_t - best_p / self._rate
+        return bpm, beat_t, clarity
+
+
+class BeatListener:
+    """Mikrofon und Takterkennung zusammen; der Ton geht blockweise direkt an den Tracker."""
+
+    def __init__(self, ring_factory=None, tracker=None) -> None:
+        self.tracker = tracker or BeatTracker()
+        self._ring_factory = ring_factory
+        self._ring = None
+
+    def start(self) -> None:
+        from app.driver.audio.mic import MicRing
+        factory = self._ring_factory or (lambda on_block: MicRing(on_block=on_block))
+        self._ring = factory(self.tracker.feed)
+        self._ring.start()
+
+    def state(self, now=None) -> BeatState:
+        return self.tracker.state(now)
+
+    def close(self) -> None:
+        if self._ring is not None:
+            self._ring.close()
+            self._ring = None
