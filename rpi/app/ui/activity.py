@@ -26,6 +26,12 @@ class Activity:
         self._busy = 0
         self._last = clock()
 
+    def person_present(self):
+        """True oder False vom Radar; None, wenn es kein Radar gibt (PC-Modus)."""
+        if self._person_present is None:
+            return None
+        return bool(self._person_present())
+
     def touch(self) -> None:
         with self._lock:
             self._last = self._clock()

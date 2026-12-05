@@ -29,6 +29,7 @@ MIN_WAIT = 0.005
 
 class RunnerApp:
     name = "SPIEL"
+    hint = "BT5 SPRINGEN BT6 DUCKEN"
 
     def __init__(self, clock=time.monotonic, rng=None, config_dir=None) -> None:
         self._clock = clock

@@ -9,8 +9,12 @@ import time
 from dotenv import load_dotenv
 
 from app.applications.animations_app import AnimationsApp
+from app.applications.archive_app import ArchiveApp
 from app.applications.chat_app import ChatApp
-from app.applications.dance_app import DanceApp
+from app.applications.clock_app import ClockApp
+from app.applications.dance_app import DanceApp, default_beat
+from app.applications.eyes_app import EyesApp
+from app.applications.pegel_app import PegelApp
 from app.applications.quiz_app import QuizApp
 from app.applications.radar_app import RadarApp
 from app.applications.radar_setup_app import RadarSetupApp
@@ -18,6 +22,7 @@ from app.applications.reflection_app import ReflectionApp
 from app.applications.runner_app import RunnerApp
 from app.applications.settings_apps import RadarSetupPlaceholder, ThemaApp, default_server_factory
 from app.applications.stickman_app import StickmanApp
+from app.applications.tuner_app import TunerApp
 from app.driver.bus_rule import BusGuard
 from app.driver.chatbot import localAPI, quote_ai
 from app.driver.display.terminal_display import TerminalDisplay
@@ -26,6 +31,7 @@ from app.link.pi_link import LinkBusy, PiLink
 from app.link.radar_switch import RadarSwitch
 from app.link.ready import announce_ready
 from app.link.serial_port import open_esp_port
+from app.link.time_sync import send_time
 from app.night_quote import CANDIDATES, make_night_quote
 from app.system.net import wait_for_host
 from app.system.power import can_power_off, power_off
@@ -33,7 +39,8 @@ from app.ui.activity import Activity, idle_minutes_from_env
 from app.ui.app_host import DEFAULT_CONFIG_DIR, StopSignal
 from app.ui.buttons import ExpanderButtons, KeyboardButtons, QueueButtons, _SmbusReader
 from app.ui.link_dispatch import LinkDispatcher
-from app.ui.shell import Shell
+from app.ui.attract import AttractApp
+from app.ui.shell import Group, Shell, flatten
 
 log = logging.getLogger(__name__)
 
@@ -69,22 +76,47 @@ class RadarPcPlaceholder:
             ctx.wait_button()
 
 
+START_APP_ENV = "START_APP"  # Menuepunkt, der beim Start sofort laeuft (leer: Menue)
+
+
 def build_apps(config_dir, radar_app=None, radar_setup_app=None):
-    """Hauptmenue und Einstellungen in der Reihenfolge der Spezifikation."""
+    """Hauptmenue (in Gruppen) und Einstellungen.
+
+    Oben stehen nur fuenf Punkte, damit die Wand mit vier Zeilen uebersichtlich bleibt:
+    NACHDENKEN, MUSIK, SPIELEN, UHR und EINSTELLUNGEN (das haengt die Shell an).
+    """
     chat = ChatApp(free_ram=quote_ai.unload)
     apps = [
-        chat,
-        QuizApp(),
-        ReflectionApp(config_dir=config_dir, free_ram=chat.release),
-        radar_app if radar_app is not None else RadarPcPlaceholder(),
-        StickmanApp(),
-        DanceApp(),
-        AnimationsApp(),
-        RunnerApp(),
+        Group("NACHDENKEN", [
+            ReflectionApp(config_dir=config_dir, free_ram=chat.release),
+            ArchiveApp(config_dir=config_dir),
+            chat,
+            QuizApp(),
+        ]),
+        Group("MUSIK", [
+            DanceApp(beat_factory=default_beat, free_mic=chat.release),
+            PegelApp(free_mic=chat.release),
+            TunerApp(free_mic=chat.release),
+        ]),
+        Group("SPIELEN", [
+            RunnerApp(),
+            EyesApp(free_mic=chat.release),
+            AnimationsApp(),
+            StickmanApp(),
+            radar_app if radar_app is not None else RadarPcPlaceholder(),
+        ]),
+        ClockApp(),
     ]
     settings = [ThemaApp(server_factory=default_server_factory(config_dir)),
                 radar_setup_app if radar_setup_app is not None else RadarSetupPlaceholder()]
     return apps, settings
+
+
+def build_attract(apps):
+    """Ruhebild fuer das unberuehrte Menue: abwechselnd Uhr und Augen."""
+    by_name = {getattr(app, "name", ""): app for app in flatten(apps)}
+    chosen = [by_name[n] for n in ("UHR", "AUGEN") if n in by_name]
+    return AttractApp(chosen) if chosen else None
 
 
 def _log_shutdown() -> None:
@@ -105,7 +137,8 @@ def run_wall(display, buttons, activity, stop_event, link=None, radar_factory=No
     apps, settings = build_apps(config_dir, radar_factory() if radar_factory else None,
                                 radar_setup_factory() if radar_setup_factory else None)
     shell = Shell(display, buttons, apps, settings, activity, stop_event,
-                  display_released=display_released)
+                  display_released=display_released, start_app=os.environ.get(START_APP_ENV),
+                  attract=build_attract(apps))
     own = None  # eigener Dispatcher, nur ohne den von main()
     if dispatcher is None and link is not None:
         own = LinkDispatcher(link, buttons, activity, stop_event, shell.display_released,
@@ -322,6 +355,10 @@ def _serve_wall(stop, activity_minutes) -> None:
         # Dispatcher schon bearbeitet. Dann gibt es keine Sitzung, bedient wird trotzdem.
         if announce_ready(link, stop):  # L1
             reason = _await_session(dispatcher, stop, link)
+            if reason in ("HAND", "NACHT"):
+                # Die genaue Zeit fuer den ESP, im Hintergrund: er braucht sie fuer den Nachtlauf
+                threading.Thread(target=send_time, args=(link, stop), name="zeit-an-esp",
+                                 daemon=True).start()
             if reason == "HAND":
                 result = _hand_session(start_menu, stop, released)
             elif reason == "NACHT":

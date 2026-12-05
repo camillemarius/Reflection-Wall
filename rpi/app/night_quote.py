@@ -140,7 +140,7 @@ def _choose(drafts, ask) -> str:
 
 
 def make_night_quote(yesterday: str, ask, config_dir=topics.CONFIG_DIR, count: int = 1,
-                     time_left=lambda: True, day=None) -> tuple:
+                     time_left=lambda: True, day=None, archive_day=None) -> tuple:
     """Fragt die KI nach dem Gedanken des Tages (hoechstens MAX_ASKS Antworten).
 
     Der Gedanke von gestern geht mit; die Denkbewegung wechselt mit dem Tag (day, sonst das
@@ -189,4 +189,8 @@ def make_night_quote(yesterday: str, ask, config_dir=topics.CONFIG_DIR, count: i
     except OSError:
         log.exception("%s oder %s nicht geschrieben; das Zitat gilt trotzdem",
                       topics.LAST_DAILY_FILE, topics.THOUGHTS_FILE)
+    try:
+        topics.append_archive(config_dir, archive_day or datetime.date.today(), topic, quote)
+    except OSError:
+        log.exception("%s nicht geschrieben; das Zitat gilt trotzdem", topics.ARCHIVE_FILE)
     return ("QUOTE", quote)

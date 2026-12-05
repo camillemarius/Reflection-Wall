@@ -4,6 +4,7 @@
 # (docs/werkstatt/wand-werkstatt.html, Modus 'show'). Neu fuer die Wand: im Einmarsch laufen die
 # Taenzer einzeln herein, im Karussell drehen sie sich im Kreis (hinten klein und dunkel), beim
 # Bravo jubelt das Publikum in den unteren zwei Reihen. Die ganze Wand leuchtet nie.
+import logging
 import math
 import time
 
@@ -12,7 +13,10 @@ from app.driver.display.segments import (
     center, mirror, new_buffer, put_line,
 )
 from app.driver.display.text_layout import ROWS
+from app.ui.app_host import StopApp
 from app.ui.buttons import BT5
+
+log = logging.getLogger(__name__)
 
 BPM = 116
 SUB = 4            # Bildschritte je Halbtakt: Karussell und La Ola bewegen sich auch dazwischen
@@ -25,6 +29,12 @@ ARM = {
     "none": [], "down": [(0, -1, B | C)], "out": [(0, -1, A)], "upout": [(-1, -1, H | M)],
     "up": [(-1, -1, B | C)], "downout": [(0, -1, J | K)], "hip": [(0, -1, J | M)],
     "wave": [(0, -1, A), (-1, -1, E | F)],
+    # Fuer TANZ 3D zur Musik (dance_routines): Bizeps, Roboter, Haende am Kopf, Arme vor, verschraenkt
+    "flex": [(0, -1, A), (-1, -1, K)],
+    "roboter": [(0, -1, A | F)],
+    "kopf": [(-1, -1, M | G2)],
+    "vor": [(0, -1, G1 | G2)],
+    "cross": [(0, 0, G1 | G2)],
 }
 # Seitenansicht nach rechts
 ARM_S = {
@@ -41,6 +51,7 @@ LEGS = {
     "kickL": [(0, 0, I | M | G1), (0, -1, G1 | G2), (1, 0, B | C)],
     "squat": [(0, 0, I | K | M)],
     "pass": [(0, 0, I | L), (1, 0, I | L)],
+    "twist": [(0, 0, I | K | M), (1, 0, H | J | K | M)],  # gekreuzte Beine
 }
 HEAD = {"F": O_ | G1 | G2 | H | J, "B": O_, "SR": O_ | G2, "SL": O_ | G1}
 
@@ -382,36 +393,157 @@ def show_levels(h: int, q: int = 0) -> tuple:
     return levels(k) if levels else FULL
 
 
-class DanceApp:
-    name = "TANZ 3D"
+HINT_AFTER_S = 8.0    # so lange ohne Musik, bis die Wand fragt
+HINT_S = 3.0          # so lange steht die Frage da
+HINT_EVERY_S = 10.0   # danach fragt sie wieder nach dieser Zeit, solange es still bleibt
+HINT = ["", center("TANZT DU ETWA"), center("OHNE MUSIK"), ""]
+FOLLOW = 0.2          # so schnell folgt das Tempo der Musik (Anteil je Bild)
+PULL = 0.5            # Phasenfehler * PULL = wie viel schneller oder langsamer die Show laeuft
+TICK_S = 0.05         # mit Mikrofon: so oft wird nachgefuehrt, auch zwischen den Bildern
+STYLE_HOLD_S = 10.0   # so lange muss ein neuer Tanzstil anhalten, bevor er gilt
+REPORT_S = 5.0        # so oft schreibt die Show ins Log, was das Mikrofon hoert
 
-    def __init__(self, clock=time.monotonic) -> None:
+
+def default_beat():
+    from app.driver.audio.beat import BeatListener
+    return BeatListener()
+
+
+class DanceApp:
+    """Die Show laeuft im Takt der Musik, die das Mikrofon hoert (beat_factory). Ohne Musik
+    stehen die Figuren still, und die Wand fragt: TANZT DU ETWA OHNE MUSIK (Owner 2026-12-05:
+    ohne Musik soll niemand tanzen). Ohne Mikrofon (beat_factory None oder Fehler) laeuft die
+    Show wie frueher mit festem Tempo.
+
+    Gezaehlt wird in Halbtakten (pos): ein Schlag = zwei Halbtakte. Das Tempo folgt der
+    erkannten Musik weich; liegt die Show vor oder hinter dem Schlag, laeuft sie etwas
+    langsamer oder schneller, bis sie wieder auf dem Schlag ist. Sie springt nie zurueck.
+    """
+
+    name = "TANZ 3D"
+    hint = "MUSIK AN BT5 NEU"
+
+    def __init__(self, clock=time.monotonic, beat_factory=None, free_mic=None) -> None:
         self._clock = clock
+        self._beat_factory = beat_factory
+        self._free_mic = free_mic
+
+    def _open_beat(self, ctx):
+        if self._beat_factory is None:
+            return None
+        try:
+            if self._free_mic is not None:
+                ctx.run_blocking(self._free_mic)
+            beat = self._beat_factory()
+            beat.start()
+            return beat
+        except StopApp:
+            raise
+        except Exception:
+            log.exception("Mikrofon fuer den Takt nicht verfuegbar; die Show laeuft mit %d BPM", BPM)
+            return None
 
     def run(self, ctx) -> None:
+        beat = self._open_beat(ctx)
+        try:
+            self._run(ctx, beat)
+        finally:
+            if beat is not None:
+                beat.close()
+
+    def _run(self, ctx, beat) -> None:
         # Anzeigen ohne Helligkeit je Modul (Terminal) zeigen die Show einfach gleich hell
         set_levels = getattr(ctx.display, "set_levels", None)
-        start = self._clock()
-        off = 0.0
+        base_t = start = self._clock()
+        base_pos = 0.0
+        rate = BPM / 30.0  # Halbtakte je Sekunde
+        bpm = float(BPM)
+        quiet_since, next_hint = start, start + HINT_AFTER_S
+        next_report = start
         last_tick, last_cells, last_levels = None, None, FULL
+        frame_of, levels_of = show_frame, show_levels
+        heard_music = False
+        first_style, style_wish, style_since = True, None, start
+        if beat is not None:
+            # Mit Mikrofon: Tanz zur Musik, ohne Zuschauer (dance_routines)
+            from app.applications.dance_routines import MusicShow, style_for, waiting_frame
+            music_show = MusicShow(seed=int(start * 1000) % 100003)
+            levels_of = music_show.levels
+
+            def frame_of(h, q):
+                return music_show.frame(h, q) if heard_music else waiting_frame()
         try:
             while True:
-                t = self._clock() - start
-                tick = math.floor((t - off) * BPM * SUB / 30)
+                now = self._clock()
+                pos = base_pos + (now - base_t) * rate
+                if beat is not None:
+                    state = beat.state(now)
+                    if now >= next_report:
+                        next_report = now + REPORT_S
+                        log.info("Takt: %s, %.0f BPM, Klarheit %.2f, Pegel %.0f dB, Ruhe %.0f dB",
+                                 "Musik" if state.music else "still", state.bpm, state.clarity,
+                                 state.level_db, state.floor_db)
+                    if state.music:
+                        if quiet_since is not None:
+                            log.info("Musik erkannt: %.0f BPM (Klarheit %.2f)", state.bpm, state.clarity)
+                            if not heard_music:
+                                heard_music, last_tick = True, None
+                        quiet_since = None
+                        style = style_for(state.bpm, state.bass)
+                        if style == music_show.style or style != style_wish:
+                            style_wish, style_since = style, now
+                        # Ein neuer Stil gilt erst, wenn er STYLE_HOLD_S anhaelt (an der Wand
+                        # lag ein Lied genau an der Grenze CLUB/ROCK und sprang hin und her);
+                        # beim ersten Takt gilt er sofort.
+                        if style != music_show.style and (first_style or
+                                                          now - style_since >= STYLE_HOLD_S):
+                            log.info("Tanzstil %s (%.0f BPM, Bass %.2f)", style, state.bpm, state.bass)
+                            music_show.set_style(style)
+                        first_style = False
+                        bpm += FOLLOW * (state.bpm - bpm)
+                        err = ((state.phase - (pos / 2) % 1.0 + 0.5) % 1.0) - 0.5
+                        new_rate = bpm / 30.0 * (1.0 + PULL * err)
+                    else:
+                        if quiet_since is None:
+                            log.info("Keine Musik mehr; die Figuren warten")
+                            quiet_since = now
+                            # Nach Musik (Pause, Liedwechsel) fragt die Wand sofort; so sieht
+                            # man, dass sie wirklich auf die Musik hoert
+                            next_hint = now if heard_music else max(next_hint, now + HINT_AFTER_S)
+                        new_rate = 0.0  # stillstehen, bis Musik kommt
+                    base_pos, base_t, rate = pos, now, new_rate
+                    if quiet_since is not None and now >= next_hint:
+                        if set_levels and last_levels != FULL:
+                            set_levels(FULL)
+                            last_levels = FULL
+                        ctx.display.show_lines(HINT)
+                        button = ctx.wait_button(timeout=HINT_S)
+                        next_hint = self._clock() + HINT_EVERY_S
+                        base_t = self._clock()  # waehrend der Frage steht die Show
+                        last_tick, last_cells = None, None
+                        if button == BT5:
+                            base_pos = 0.0
+                        continue
+                tick = math.floor(pos * SUB)
                 if tick != last_tick:
                     last_tick = tick
                     h, q = divmod(tick, SUB)
-                    levels = show_levels(h, q)
+                    levels = levels_of(h, q) if heard_music or beat is None else FULL
                     if set_levels and levels != last_levels:
                         set_levels(levels)
                         last_levels = levels
-                    cells = show_frame(h, q)
+                    cells = frame_of(h, q)
                     if q == 0 or cells != last_cells:  # auf jeden Halbtakt ein Bild, dazwischen nur Neues
                         ctx.display.show_cells(cells)
                         last_cells = cells
-                wait = max((tick + 1) * 30 / (BPM * SUB) + off - t, 0.0) + 1e-6  # knapp danach
+                if rate > 0:
+                    wait = max(((tick + 1) / SUB - pos) / rate, 0.0) + 1e-6  # knapp danach
+                else:
+                    wait = TICK_S
+                if beat is not None:
+                    wait = min(wait, TICK_S)
                 if ctx.wait_button(timeout=wait) == BT5:
-                    off = self._clock() - start
+                    base_pos, base_t = 0.0, self._clock()
                     last_tick = None
         finally:
             if set_levels and last_levels != FULL:

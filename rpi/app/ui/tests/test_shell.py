@@ -65,6 +65,36 @@ def make(apps, settings):
     return shell, display, buttons, stop
 
 
+class StartAppTest(unittest.TestCase):
+    def _run(self, start_app):
+        quiz = FakeApp("QUIZ")
+        display, buttons, stop = FakeDisplay(), QueueButtons(), StopSignal()
+        shell = Shell(display, buttons, [FakeApp("CHAT"), quiz], [], Activity(), stop,
+                      start_app=start_app)
+
+        def drive():
+            deadline = time.monotonic() + 3
+            while not quiz.started and not display.calls and time.monotonic() < deadline:
+                time.sleep(0.005)
+            buttons.put(4)
+            while not display.calls and time.monotonic() < deadline:
+                time.sleep(0.005)
+            stop.set("shutdown")
+        threading.Thread(target=drive, daemon=True).start()
+        self.assertEqual(shell.run(), "shutdown")
+        return quiz, display
+
+    def test_named_app_runs_first_then_menu_points_at_it(self):
+        quiz, display = self._run(" quiz ")
+        self.assertEqual(quiz.started, 1)
+        self.assertEqual(display.calls[0], ["  CHAT", "> QUIZ", "  EINSTELLUNGEN", ""])
+
+    def test_unknown_name_shows_the_menu(self):
+        quiz, display = self._run("GIBTS NICHT")
+        self.assertEqual(quiz.started, 0)
+        self.assertEqual(display.calls[0][1], "> CHAT")
+
+
 class ShellTest(unittest.TestCase):
     def test_main_menu_has_apps_then_einstellungen(self):
         shell, display, _, stop = make([FakeApp("CHAT"), FakeApp("QUIZ")], [FakeApp("S1")])

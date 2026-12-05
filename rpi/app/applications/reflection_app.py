@@ -52,6 +52,7 @@ class _Work:
 
 class ReflectionApp:
     name = "REFLECTION"
+    hint = "BT5 NEUER GEDANKE"
 
     def __init__(self, ask=None, config_dir=CONFIG_DIR, load=None, free_ram=None,
                  clock: Callable[[], float] = time.monotonic) -> None:

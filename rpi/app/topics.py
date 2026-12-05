@@ -1,5 +1,7 @@
 # topics.py
 # Themendateien: thema.txt (taeglich) und thema_hand.txt (von Hand). Ein Thema ist eine Zeile, hoechstens 120 Zeichen.
+import datetime
+import json
 import os
 import tempfile
 from pathlib import Path
@@ -12,6 +14,7 @@ HAND_FILE = "thema_hand.txt"
 LAST_DAILY_FILE = ".thema_zuletzt"
 THOUGHTS_FILE = ".gedanken_zuletzt"  # die letzten Zitate der Nacht, das neueste zuletzt
 MAX_THOUGHTS = 10
+ARCHIVE_FILE = "gedanken_archiv.jsonl"  # jeder Gedanke der Nacht, eine JSON-Zeile, der neueste zuletzt
 
 
 def clean(text: str) -> str:
@@ -89,3 +92,39 @@ def save_thoughts(config_dir, thoughts) -> None:
     directory = Path(config_dir)
     directory.mkdir(parents=True, exist_ok=True)
     _write(directory, THOUGHTS_FILE, "\n".join(thoughts[-MAX_THOUGHTS:]))
+
+
+def append_archive(config_dir, day: datetime.date, topic: str, thought: str) -> None:
+    """Haengt einen Gedanken der Nacht an das Archiv an (Datum, Thema, Text)."""
+    directory = Path(config_dir)
+    directory.mkdir(parents=True, exist_ok=True)
+    line = json.dumps({"datum": day.isoformat(), "thema": clean(topic), "gedanke": clean(thought)},
+                      ensure_ascii=False)
+    with open(directory / ARCHIVE_FILE, "a", encoding="utf-8") as handle:
+        handle.write(line + "\n")
+
+
+def read_archive(config_dir=CONFIG_DIR) -> list:
+    """Alle Gedanken, der neueste zuletzt: dicts mit datum (date oder None), thema, gedanke.
+
+    Fehlt das Archiv noch, gelten die letzten Gedanken aus .gedanken_zuletzt (ohne Datum).
+    Kaputte Zeilen (etwa nach einem Stromausfall mitten im Schreiben) werden uebersprungen.
+    """
+    try:
+        text = (Path(config_dir) / ARCHIVE_FILE).read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return [{"datum": None, "thema": "", "gedanke": t} for t in read_thoughts(config_dir)]
+    except (OSError, UnicodeDecodeError):
+        return []
+    entries = []
+    for raw in text.splitlines():
+        try:
+            item = json.loads(raw)
+            thought = clean(item["gedanke"])
+            day = datetime.date.fromisoformat(item["datum"]) if item.get("datum") else None
+        except (ValueError, KeyError, TypeError):
+            continue
+        if thought:
+            entries.append({"datum": day, "thema": clean(item.get("thema") or ""),
+                            "gedanke": thought})
+    return entries

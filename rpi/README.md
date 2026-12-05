@@ -24,13 +24,32 @@ Im PC-Modus stehen die Ziffern 6, 5 und 4 für diese Tasten.
 
 ## Menü
 
+Oben stehen nur fünf Punkte, die Anwendungen liegen in Gruppen:
+
+| Gruppe | Darin |
+|---|---|
+| NACHDENKEN | REFLECTION, GEDANKEN, CHAT, QUIZ |
+| MUSIK | TANZ 3D, LAUTSTAERKE, STIMMGERAET |
+| SPIELEN | SPIEL, AUGEN, ANIMATIONEN, STRICHMAENNCHEN, RADAR |
+| UHR | Die Zeit in riesigen Ziffern über alle vier Zeilen, der Doppelpunkt blinkt; BT5 wechselt zur Wortuhr (ES IST VIERTEL NACH DREI) |
+| EINSTELLUNGEN | THEMA AENDERN, RADAR EINRICHTEN |
+
+Überall gleich: BT6 weiter, BT5 wählen, BT4 zurück. Beim Start einer Anwendung zeigt die Wand 2 s ihren Namen und ihre Tasten (eine Taste überspringt das, BT4 bricht ab). Bleibt das Menü 90 s unberührt, läuft ein Ruhebild: abwechselnd UHR und AUGEN, jede Minute wechselnd; eine Taste führt zurück ins Menü.
+
+### Die Anwendungen
+
 | Punkt | Was er tut | Datei |
 |---|---|---|
 | CHAT | Sprachassistent: BT5 startet und beendet die Aufnahme (nach 60 s endet sie von selbst), Spracherkennung, Groq-LLM, Anzeige und Sprachausgabe. Die Antwort bleibt stehen, bis BT5 wieder `BT5 UND SPRECHEN` zeigt. | `applications/chat_app.py` |
 | QUIZ | Quiz mit KI-generierten Fragen | `applications/quiz_app.py` |
 | REFLECTION | Ein Gedanke zum Thema aus `thema_hand.txt`. BT5 holt den nächsten, er baut auf dem vorigen auf. Beim Rechnen zählt die Wand Sekunden und Tokens, BT4 bricht ab. Nichts wird gespeichert. | `applications/reflection_app.py` |
+| GEDANKEN | Archiv aller Gedanken der Nacht mit Datum und Thema, der neueste zuerst. BT5 geht einen Tag zurück, BT6 einen vor. So sieht man, wie die Kette gewachsen ist. Die Datei ist `config/gedanken_archiv.jsonl`. | `applications/archive_app.py` |
 | RADAR | Radar-Anzeige mit dem HLK LD2410S, nur an der Wand | `applications/radar_app.py` |
 | STRICHMAENNCHEN | Strichmännchen-Animation | `applications/stickman_app.py` |
+| TANZ 3D | Tanz zur Musik: Das Mikrofon erkennt den Takt (80 bis 160 BPM). Zuerst winkt einer in der Mitte, dann marschieren die anderen ein; danach alle acht Schläge eine neue Nummer (Bewegung und Aufstellung: alle gleich, Kanon, gespiegelt, abwechselnd, Solo, Welle, Karussell). Der Stil folgt Tempo und Bassanteil: RUHIG, POP, CLUB, ROCK. Ohne Musik steht einer still, und nach 8 s fragt die Wand TANZT DU ETWA OHNE MUSIK. Ohne Mikrofon läuft die alte Show mit Zuschauern. BT5 beginnt von vorn. | `applications/dance_app.py`, `applications/dance_routines.py` |
+| LAUTSTAERKE | Balkenanzeige wie an Partys: Das Mikrofon hört mit, eine FFT zerlegt den Ton in Frequenzbänder, jedes Band ist ein Balken. BT5 wechselt SPEKTRUM (24 Bänder), SPIEGEL (Bässe in der Mitte) und PEGEL (Gesamtlautstärke). Ein stiller Raum bleibt dunkel, lauter Ton zählt als Aktivität. | `applications/pegel_app.py` |
+| STIMMGERAET | Zeigt den gespielten oder gesungenen Ton mit deutschem Namen (CIS, H …), Frequenz, Abweichung in Cent und einem Zeiger. STIMMT ab 3 Cent. | `applications/tuner_app.py` |
+| AUGEN | Die Wand bekommt ein Gesicht und reagiert auf den Raum: Ist niemand da (Radar), schläft sie nach 20 s ein (Augen zu, Z steigen auf, dunkler). Kommt jemand, wacht sie auf, schaut sich um und blinzelt. Ein Knall erschreckt sie, bei Musik wippen glückliche Augen im Takt, nach einer Minute ohne Ereignis werden die Lider schwer. BT5 lässt sie zwinkern. | `applications/eyes_app.py` |
 | EINSTELLUNGEN | THEMA AENDERN und RADAR EINRICHTEN (kommt später) | `applications/settings_apps.py` |
 
 Beim ersten Eintritt in CHAT lädt das Programm das Modell für die Spracherkennung. Dabei zeigt die Wand `MIKROFON WIRD VORBEREITET`. Danach bleibt das Modell geladen, bis REFLECTION das RAM für das grosse Modell braucht.
@@ -42,6 +61,8 @@ Stürzt eine Anwendung ab, zeigt die Wand `FEHLER IN <NAME>` und `BT4 ZURUECK`. 
 Die alten Anwendungen, die mit Enter im Terminal liefen, gibt es nicht mehr. Dazu gehören `VoiceAssistant`, `QuizGame`, `Reflection` und die alten Klassen `Radar` und `Stickman`. Die Dateien `prompt.py` und `prompt_template.py` in `applications/ReflectionAI` bleiben als Vorlage für Teil 3b.
 
 ## Automatisches Aus
+
+Mit `START_APP=LAUTSTAERKE` (oder einem anderen Menüpunkt) in `.env` läuft dieser Punkt beim Start sofort, BT4 führt danach ins Menü. Leer oder unbekannt: das Menü wie immer.
 
 Der Schalter `AUTO_AUS_MINUTEN` steht in `.env`. Der Wert 0 schaltet das automatische Aus aus. Das ist die Voreinstellung. Ein Wert wie 15 schaltet die Wand nach 15 Minuten ohne Aktivität aus.
 
@@ -170,6 +191,16 @@ Die einzelnen Komponenten lassen sich in `tests/<Komponente>/` getrennt testen (
 ## Dienst einrichten
 
 Dieser Abschnitt ist ungeprüft bis zur Abnahme am Gerät. Am Pi der Wand ist alles hier seit Teil 0 (2026-11-01) eingerichtet: Gruppen, `sudo` ohne Passwort, die Unit mit dem venv `~/.venvs/reflection-wall-rpi`. Die Unit ist aktiviert und startet beim nächsten Booten.
+
+Die WLAN-Wache (`rpi/systemd/wlan-wache.*`) prüft alle 30 s, ob der Router antwortet, und verbindet das WLAN neu, wenn er zweimal hintereinander schweigt. Installieren:
+
+```bash
+sudo install -m 755 rpi/systemd/wlan-wache.sh /usr/local/bin/
+sudo cp rpi/systemd/wlan-wache.service rpi/systemd/wlan-wache.timer /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now wlan-wache.timer
+```
+
+Abschalten: `sudo systemctl disable --now wlan-wache.timer`.
 
 Die Unit liegt unter `rpi/systemd/reflection-wall.service`. Sie startet `python -m app.main` ohne `--pc`. Im Repository-Ordner auf dem Pi:
 

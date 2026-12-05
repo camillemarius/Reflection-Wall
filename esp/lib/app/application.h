@@ -145,6 +145,7 @@ private:
     // NTP-Abgleich (SyncNow); nach einem Kaltstart ohne Zugangsdaten
     // zuerst das Portal. Scheitert er, gilt _syncFailed.
     void syncClock();
+    void applyClockSync(uint32_t ntpUtc, const char* what);
 
     // StartNight: Versuch beginnen, ohne Sitzung mit Pi ein (NACHT)
     NightStart beginNightAttempt(std::vector<SessionAction>& actions);
