@@ -42,7 +42,7 @@ Oben stehen nur fünf Punkte, die Anwendungen liegen in Gruppen:
 |---|---|---|
 | CHAT | Sprachassistent: BT5 startet und beendet die Aufnahme (nach 60 s endet sie von selbst), Spracherkennung, Groq-LLM, Anzeige und Sprachausgabe. Die Antwort bleibt stehen, bis BT5 wieder `BT5 UND SPRECHEN` zeigt. | `applications/chat_app.py` |
 | QUIZ | Quiz mit KI-generierten Fragen | `applications/quiz_app.py` |
-| KOPFRECHNEN | Rechenaufgaben in 5 Stufen: zwei Antworten zur Wahl (BT5/BT6), ohne Zeitdruck, danach die Lösung | `applications/mental_math_app.py` |
+| KOPFRECHNEN | Zufällige Rechenaufgaben zum Kopfrechnen. BT5 zeigt die Lösung, BT5 noch einmal die nächste Aufgabe. | `applications/mental_math_app.py` |
 | REFLECTION | Ein Gedanke zum Thema aus `thema_hand.txt`. BT5 holt den nächsten, er baut auf dem vorigen auf. Beim Rechnen zählt die Wand Sekunden und Tokens, BT4 bricht ab. Nichts wird gespeichert. | `applications/reflection_app.py` |
 | GEDANKEN | Archiv aller Gedanken der Nacht mit Datum und Thema, der neueste zuerst. BT5 geht einen Tag zurück, BT6 einen vor. So sieht man, wie die Kette gewachsen ist. Die Datei ist `config/gedanken_archiv.jsonl`. | `applications/archive_app.py` |
 | RADAR | Radar-Anzeige mit dem HLK LD2410S, nur an der Wand | `applications/radar_app.py` |

@@ -1,25 +1,21 @@
 # applications/mental_math_app.py
-# KOPFRECHNEN: eine Aufgabe, zwei Antworten zur Wahl (BT5 links, BT6 rechts), ohne Zeitdruck.
-# Danach steht die Loesung da: RICHTIG oder FALSCH mit der richtigen Zahl. Wer richtig rechnet, bekommt schwerere Aufgaben (5 Stufen), wer falsch liegt, leichtere.
-# Zeile 1: Stufe und Punkte, Zeile 2: Aufgabe, Zeile 4: die beiden Antworten.
-# Nach der Loesung geht es nach ein paar Sekunden weiter, BT5 oder BT6 sofort. BT4 ins Menue.
+# KOPFRECHNEN: eine zufaellige Rechenaufgabe, im Kopf rechnen, BT5 zeigt die Loesung,
+# BT5 noch einmal die naechste Aufgabe. Kein Zeitdruck, keine Punkte, keine Eingabe.
+# Die Aufgaben mischen alles: Plus, Minus, Einmaleins, Teilen, Prozent, Quadrate, Klammern.
 import random
-import time
-from typing import Callable, NamedTuple
+from typing import NamedTuple
 
 from app.driver.display.segments import (
-    A, B, C, COLS, D1, D2, DPB, F, G1, G2, J, K, L, center, new_buffer, put_line,
+    A, B, C, COLS, D1, D2, DPB, F, G1, G2, H, J, K, L, M, new_buffer,
 )
-from app.ui.buttons import BT5, BT6
+from app.driver.display.ascii_map import ASCII_16SEG
+from app.ui.buttons import BT5
 
-FPS = 10
-LEVELS = 5
-UP_AFTER = 3              # so viele richtige in Folge: eine Stufe schwerer
-SHOW_S = 4.0              # so lange steht die Loesung, dann die naechste Aufgabe
+KINDS = 5                 # Sorten von Aufgaben, von leicht (1) bis knifflig (5)
 
 # Zeichen, die der Wand fehlen
 GLYPHS = {"=": G1 | G2 | D1 | D2, "?": A | B | G2 | L | DPB, "!": B | C | DPB,
-          "%": F | J | K | C}
+          "%": F | J | K | C, "(": J | M, ")": H | K}
 
 
 class Task(NamedTuple):
@@ -74,90 +70,44 @@ def _task(level: int, rng: random.Random) -> Task:
     return Task(f"({a} + {b}) X {c}", (a + b) * c)
 
 
-def _distractor(task: Task, rng: random.Random) -> int:
-    """Eine falsche, aber glaubhafte Antwort: typische Rechenfehler, nie die richtige."""
-    n = task.answer
-    near = [n + d for d in (-10, 10, -1, 1, -2, 2)]
-    if " X " in task.text or " : " in task.text:
-        near += [n + d for d in (-3, 3, -4, 4, -6, 6, -9, 9)]
-    if n >= 100:
-        near += [n + 100, n - 100, n + 20, n - 20]
-    choices = [m for m in near if m > 0 and m != n]
-    return rng.choice(choices)
-
-
-def new_question(level: int, rng: random.Random):
-    """(Aufgabe, linke Antwort, rechte Antwort)."""
-    task = _task(level, rng)
-    wrong = _distractor(task, rng)
-    left, right = (task.answer, wrong) if rng.random() < 0.5 else (wrong, task.answer)
-    return task, left, right
+def random_task(rng: random.Random) -> Task:
+    return _task(rng.randint(1, KINDS), rng)
 
 
 def _line(buf: list, row: int, text: str) -> None:
-    """Zentriert; = ? ! % zeichnet die Wand selbst."""
-    text = center(text)
-    put_line(buf, row, "".join(" " if ch in GLYPHS else ch for ch in text))
-    col = 0
+    """Zentriert; = ? % ( ) zeichnet die Wand selbst (die Schrift kennt sie nicht)."""
+    col = (COLS - len(text)) // 2
     for ch in text:
-        if ch == "." and col:
-            continue
-        if ch in GLYPHS and col < COLS:
-            buf[row * COLS + col] = GLYPHS[ch]
+        if 0 <= col < COLS:
+            buf[row * COLS + col] = GLYPHS.get(ch, ASCII_16SEG.get(ch, 0))
         col += 1
 
 
-def question_frame(level: int, points: int, task: Task, left: int, right: int) -> list:
+def task_frame(task: Task) -> list:
     buf = new_buffer()
-    put_line(buf, 0, f"STUFE {level}")
-    score = f"PUNKTE {points}"
-    put_line(buf, 0, score, col=COLS - len(score))
     _line(buf, 1, f"{task.text} = ?")
-    a, b = f"BT5 {left}", f"BT6 {right}"
-    put_line(buf, 3, a + " " * max(2, COLS - len(a) - len(b)) + b)
+    _line(buf, 3, "BT5 LOESUNG")
     return buf
 
 
-def answer_frame(level: int, points: int, task: Task, verdict: str) -> list:
+def solution_frame(task: Task) -> list:
     buf = new_buffer()
-    put_line(buf, 0, f"STUFE {level}")
-    score = f"PUNKTE {points}"
-    put_line(buf, 0, score, col=COLS - len(score))
     _line(buf, 1, f"{task.text} = {task.answer}")
-    _line(buf, 3, {"richtig": "RICHTIG!", "falsch": "LEIDER FALSCH"}[verdict])
+    _line(buf, 3, "BT5 NAECHSTE")
     return buf
 
 
 class MentalMathApp:
     name = "KOPFRECHNEN"
-    hint = "BT5 ODER BT6 WAEHLEN"
+    hint = "BT5 LOESUNG"
 
-    def __init__(self, clock: Callable[[], float] = time.monotonic, rng=None,
-                 fps: int = FPS) -> None:
-        self._clock = clock
+    def __init__(self, rng=None) -> None:
         self._rng = rng or random.Random()
-        self._frame_s = 1.0 / fps
 
     def run(self, ctx) -> None:
-        level, points, streak = 1, 0, 0
         while True:
-            task, left, right = new_question(level, self._rng)
-            ctx.display.show_cells(question_frame(level, points, task, left, right))
-            button = None
-            while button not in (BT5, BT6):
-                button = ctx.wait_button()
-            choice = left if button == BT5 else right
-            verdict = "richtig" if choice == task.answer else "falsch"
-            if verdict == "richtig":
-                points += level
-                streak += 1
-                if streak >= UP_AFTER and level < LEVELS:
-                    level, streak = level + 1, 0
-            else:
-                streak = 0
-                level = max(1, level - 1)
-            ctx.display.show_cells(answer_frame(level, points, task, verdict))
-            until = self._clock() + SHOW_S
-            while self._clock() < until:
-                if ctx.wait_button(timeout=min(self._frame_s, until - self._clock())) in (BT5, BT6):
-                    break
+            task = random_task(self._rng)
+            for frame in (task_frame(task), solution_frame(task)):
+                ctx.display.show_cells(frame)
+                while ctx.wait_button() != BT5:
+                    pass
