@@ -14,6 +14,7 @@ from app.applications.chat_app import ChatApp
 from app.applications.clock_app import ClockApp
 from app.applications.dance_app import DanceApp, default_beat
 from app.applications.eyes_app import EyesApp
+from app.applications.mental_math_app import MentalMathApp
 from app.applications.pegel_app import PegelApp
 from app.applications.quiz_app import QuizApp
 from app.applications.radar_app import RadarApp
@@ -92,6 +93,7 @@ def build_apps(config_dir, radar_app=None, radar_setup_app=None):
             ArchiveApp(config_dir=config_dir),
             chat,
             QuizApp(),
+            MentalMathApp(),
         ]),
         Group("MUSIK", [
             DanceApp(beat_factory=default_beat, free_mic=chat.release),

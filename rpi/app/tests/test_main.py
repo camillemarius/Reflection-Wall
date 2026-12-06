@@ -352,11 +352,11 @@ class BuildAppsTest(unittest.TestCase):
         self.assertEqual([a.name for a in apps], ["NACHDENKEN", "MUSIK", "SPIELEN", "UHR"])
         groups = {a.name: [x.name for x in a.apps] for a in apps if isinstance(a, Group)}
         self.assertEqual(groups, {
-            "NACHDENKEN": ["REFLECTION", "GEDANKEN", "CHAT", "QUIZ"],
+            "NACHDENKEN": ["REFLECTION", "GEDANKEN", "CHAT", "QUIZ", "KOPFRECHNEN"],
             "MUSIK": ["TANZ 3D", "LAUTSTAERKE", "STIMMGERAET"],
             "SPIELEN": ["SPIEL", "AUGEN", "ANIMATIONEN", "STRICHMAENNCHEN", "RADAR"],
         })
-        self.assertEqual(len(flatten(apps)), 13)
+        self.assertEqual(len(flatten(apps)), 14)
         self.assertEqual([a.name for a in settings], ["THEMA AENDERN", "RADAR EINRICHTEN"])
         attract = app_main.build_attract(apps)
         self.assertEqual([a.name for a in attract._apps], ["UHR", "AUGEN"])
