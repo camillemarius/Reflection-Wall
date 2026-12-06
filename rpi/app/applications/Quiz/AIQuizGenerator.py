@@ -1,8 +1,31 @@
 from app.driver.chatbot.groqAPI import write_to_ai
 from app.driver.database.mysql import get_previous_answers, save_answer
-from app.applications.Quiz.prompt import PROMPT_TEMPLATE
+from app.applications.Quiz.prompt import CHECK_TEMPLATE, PROMPT_TEMPLATE
 
+import logging
 import re
+
+log = logging.getLogger(__name__)
+
+QUIZ_TEMPERATURE = 0.3   # wenig Zufall: weniger erfundene Fakten
+CHECK_TEMPERATURE = 0.0
+TRIES = 3                # so viele Fragen, bis eine die Pruefung besteht
+
+
+def passes_check(quiz: dict, ask=None) -> bool:
+    """Zweiter Durchgang: nur eine Frage mit URTEIL: JA kommt auf die Wand."""
+    ask = ask or write_to_ai
+    try:
+        answer = ask(CHECK_TEMPLATE.format(**quiz), temperature=CHECK_TEMPERATURE)
+    except Exception:
+        log.exception("Faktenpruefung fehlgeschlagen")
+        return False
+    verdict = re.findall(r"URTEIL:\s*\**\s*(JA|NEIN)", answer.upper())
+    ok = bool(verdict) and verdict[-1] == "JA"
+    if not ok:
+        log.warning("Quizfrage verworfen (Pruefung: %s): %s -> %s",
+                    verdict[-1] if verdict else "kein Urteil", quiz["frage"], quiz["lösung"])
+    return ok
 
 
 class AIQuizGenerator:
@@ -22,16 +45,17 @@ class AIQuizGenerator:
         # 3. Prompt verwenden
         prompt = PROMPT_TEMPLATE.format(previous_text=previous_text)
 
-        response = write_to_ai(prompt)
-        print(f"response: {response}\n")
-
-        parsed = self.parse_response(response)
-
-        # 4. Neue Frage speichern
-        if parsed["frage"] != "Keine Frage erhalten":
-            save_answer(parsed["frage"], self.db_key)
-
-        return parsed
+        # 4. Erzeugen und gegenpruefen; nur eine gepruefte Frage kommt auf die Wand
+        for _ in range(TRIES):
+            response = write_to_ai(prompt, temperature=QUIZ_TEMPERATURE)
+            print(f"response: {response}\n")
+            parsed = self.parse_response(response)
+            if parsed["frage"] == "Keine Frage erhalten":
+                return parsed
+            if passes_check(parsed):
+                save_answer(parsed["frage"], self.db_key)
+                return parsed
+        raise RuntimeError("keine Quizfrage hat die Faktenpruefung bestanden")
 
     def parse_response(self, text):
         data = {

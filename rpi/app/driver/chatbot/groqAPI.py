@@ -39,7 +39,7 @@ def rate_limit():
         LAST_REQUEST_TIME = time.time()
 
 
-def write_to_ai(messages, retries: int = 4) -> str:
+def write_to_ai(messages, retries: int = 4, temperature: float = 0.7) -> str:
     """
     messages: List[dict] oder String
 
@@ -68,7 +68,7 @@ def write_to_ai(messages, retries: int = 4) -> str:
             completion = _client().chat.completions.create(
                 model="openai/gpt-oss-120b",
                 messages=messages,
-                temperature=0.7,
+                temperature=temperature,
                 max_completion_tokens=512,
                 top_p=1,
                 stream=True
@@ -96,10 +96,10 @@ def write_to_ai(messages, retries: int = 4) -> str:
 
             time.sleep(wait_time)
 
-    return fallback_non_stream(messages)
+    return fallback_non_stream(messages, temperature)
 
 
-def fallback_non_stream(messages) -> str:
+def fallback_non_stream(messages, temperature: float = 0.7) -> str:
     try:
         logging.info("Fallback ohne Streaming")
 
@@ -109,6 +109,7 @@ def fallback_non_stream(messages) -> str:
             # anderer Hersteller als oben: schaltet Groq ein Modell ab, antwortet das andere
             model="qwen/qwen3.8-27b",
             messages=messages,
+            temperature=temperature,
             max_completion_tokens=512,
             stream=False
         )

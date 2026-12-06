@@ -2,7 +2,7 @@ import time
 import unittest
 
 from app.applications.quiz_app import QuizApp
-from app.applications.Quiz.prompt import PROMPT_TEMPLATE
+from app.applications.Quiz.prompt import CHECK_TEMPLATE, PROMPT_TEMPLATE
 from app.ui.activity import Activity
 from app.ui.app_host import AppContext, StopApp, StopSignal
 
@@ -140,6 +140,56 @@ class QuizAppTest(unittest.TestCase):
         self.assertIn("96", PROMPT_TEMPLATE)
         self.assertIn("{previous_text}", PROMPT_TEMPLATE)
         PROMPT_TEMPLATE.format(previous_text="x")
+
+
+
+class FactCheckTest(unittest.TestCase):
+    def check(self, reply):
+        from app.applications.Quiz.AIQuizGenerator import passes_check
+        asked = []
+
+        def ask(prompt, temperature):
+            asked.append((prompt, temperature))
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
+
+        return passes_check(quiz(), ask=ask), asked
+
+    def test_only_a_clear_yes_passes(self):
+        ok, asked = self.check("Alles stimmt.\nURTEIL: JA")
+        self.assertTrue(ok)
+        self.assertIn("LOESUNG 1", asked[0][0])
+        self.assertEqual(asked[0][1], 0.0)
+        with self.assertLogs("app.applications.Quiz.AIQuizGenerator", level="WARNING"):
+            self.assertFalse(self.check("Hinweis 2 ist falsch.\nURTEIL: NEIN")[0])
+            self.assertFalse(self.check("Ich weiss es nicht")[0])
+            self.assertFalse(self.check("URTEIL: JA ... doch nicht. URTEIL: **NEIN**")[0])
+
+    def test_error_counts_as_failed(self):
+        with self.assertLogs("app.applications.Quiz.AIQuizGenerator", level="ERROR"):
+            self.assertFalse(self.check(RuntimeError("kein Netz"))[0])
+
+    def test_rejected_question_is_replaced_and_only_the_checked_one_saved(self):
+        from unittest import mock
+        from app.applications.Quiz import AIQuizGenerator as gen
+        made = iter(["FRAGE: Falsch?\nLÖSUNG: 1\nHINWEIS1: a\nHINWEIS2: b",
+                     "FRAGE: Richtig?\nLÖSUNG: 2\nHINWEIS1: c\nHINWEIS2: d"])
+        verdicts = iter(["URTEIL: NEIN", "URTEIL: JA"])
+
+        def ask(prompt, temperature=0.7):
+            return next(verdicts) if "Faktenprüfer" in prompt else next(made)
+
+        with mock.patch.object(gen, "write_to_ai", ask), \
+                mock.patch.object(gen, "get_previous_answers", lambda key: []), \
+                mock.patch.object(gen, "save_answer") as save, \
+                self.assertLogs("app.applications.Quiz.AIQuizGenerator", level="WARNING"):
+            result = gen.AIQuizGenerator().generate_quiz()
+        self.assertEqual(result["frage"], "Richtig?")
+        save.assert_called_once_with("Richtig?", "quiz")
+
+    def test_template_fills(self):
+        self.assertIn("HINWEIS ZWEI 1", CHECK_TEMPLATE.format(**quiz()))
 
 
 if __name__ == "__main__":

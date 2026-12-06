@@ -108,6 +108,7 @@ class QuestionTest(unittest.TestCase):
         frame = answer_frame(2, 4, task, "falsch")
         self.assertNotEqual(frame, answer_frame(2, 4, task, "richtig"))
         self.assertTrue(any(frame[mm.COLS:2 * mm.COLS]))
+        self.assertTrue(any(frame[3 * mm.COLS:]))
         self.assertIn(mm.GLYPHS["="], frame[mm.COLS:2 * mm.COLS])
 
 
@@ -122,18 +123,24 @@ class MentalMathAppTest(unittest.TestCase):
         _, levels = play(wrong, 5)
         self.assertEqual(set(levels), {1})
 
-    def test_time_runs_out_and_solution_is_shown(self):
-        display, levels = play(lambda *q: None, 2)
-        self.assertEqual(len(levels), 3)  # nach Ablauf der Zeit kommt die naechste Aufgabe
-        zeit = answer_frame(1, 0, mm.Task("1 + 1", 2), "zeit")
-        self.assertTrue(any(f[2 * mm.COLS:3 * mm.COLS] == zeit[2 * mm.COLS:3 * mm.COLS]
-                            for f in display.shown))
+    def test_waits_without_time_limit(self):
+        clock = FakeClock()
+        display = Display()
+        presses = iter([None] * 3000 + [BT5, BT4])
 
-    def test_time_bar_shrinks(self):
-        display, _ = play(lambda *q: None, 1)
-        bars = [sum(1 for m in f[3 * mm.COLS:] if m) for f in display.shown]
-        self.assertEqual(bars[0], mm.COLS)
-        self.assertTrue(any(0 < n < mm.COLS for n in bars))
+        class Slow:
+            def get(self, timeout):
+                clock.now += timeout or 0.05
+                return next(presses)
+
+            def drain(self):
+                pass
+
+        ctx = AppContext(display, Slow(), Activity(), StopSignal())
+        with self.assertRaises(StopApp):
+            MentalMathApp(clock=clock, rng=random.Random(2)).run(ctx)
+        self.assertGreater(clock.now, 100)  # ueber 100 s nachgedacht
+        self.assertEqual(len(display.shown), 2)  # Aufgabe, dann erst die Loesung
 
 
 if __name__ == "__main__":

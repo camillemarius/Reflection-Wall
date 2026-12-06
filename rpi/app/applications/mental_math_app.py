@@ -1,8 +1,7 @@
 # applications/mental_math_app.py
-# KOPFRECHNEN: eine Aufgabe, zwei Antworten zur Wahl (BT5 links, BT6 rechts), ein Zeitbalken.
-# Danach steht die Loesung da: RICHTIG oder FALSCH mit der richtigen Zahl, auch wenn die Zeit
-# um ist. Wer richtig rechnet, bekommt schwerere Aufgaben (5 Stufen), wer falsch liegt, leichtere.
-# Zeile 1: Stufe und Punkte, Zeile 2: Aufgabe, Zeile 3: die beiden Antworten, Zeile 4: Zeit.
+# KOPFRECHNEN: eine Aufgabe, zwei Antworten zur Wahl (BT5 links, BT6 rechts), ohne Zeitdruck.
+# Danach steht die Loesung da: RICHTIG oder FALSCH mit der richtigen Zahl. Wer richtig rechnet, bekommt schwerere Aufgaben (5 Stufen), wer falsch liegt, leichtere.
+# Zeile 1: Stufe und Punkte, Zeile 2: Aufgabe, Zeile 4: die beiden Antworten.
 # Nach der Loesung geht es nach ein paar Sekunden weiter, BT5 oder BT6 sofort. BT4 ins Menue.
 import random
 import time
@@ -16,7 +15,6 @@ from app.ui.buttons import BT5, BT6
 FPS = 10
 LEVELS = 5
 UP_AFTER = 3              # so viele richtige in Folge: eine Stufe schwerer
-TIME_S = (10.0, 12.0, 15.0, 18.0, 20.0)   # Bedenkzeit je Stufe
 SHOW_S = 4.0              # so lange steht die Loesung, dann die naechste Aufgabe
 
 # Zeichen, die der Wand fehlen
@@ -109,18 +107,14 @@ def _line(buf: list, row: int, text: str) -> None:
         col += 1
 
 
-def question_frame(level: int, points: int, task: Task, left: int, right: int,
-                   remaining: float, total: float) -> list:
+def question_frame(level: int, points: int, task: Task, left: int, right: int) -> list:
     buf = new_buffer()
     put_line(buf, 0, f"STUFE {level}")
     score = f"PUNKTE {points}"
     put_line(buf, 0, score, col=COLS - len(score))
     _line(buf, 1, f"{task.text} = ?")
     a, b = f"BT5 {left}", f"BT6 {right}"
-    put_line(buf, 2, a + " " * max(2, COLS - len(a) - len(b)) + b)
-    filled = round(COLS * max(0.0, min(1.0, remaining / total)))
-    for col in range(filled):
-        buf[3 * COLS + col] |= D1 | D2
+    put_line(buf, 3, a + " " * max(2, COLS - len(a) - len(b)) + b)
     return buf
 
 
@@ -130,8 +124,7 @@ def answer_frame(level: int, points: int, task: Task, verdict: str) -> list:
     score = f"PUNKTE {points}"
     put_line(buf, 0, score, col=COLS - len(score))
     _line(buf, 1, f"{task.text} = {task.answer}")
-    _line(buf, 2, {"richtig": "RICHTIG!", "falsch": "LEIDER FALSCH",
-                   "zeit": "ZEIT UM"}[verdict])
+    _line(buf, 3, {"richtig": "RICHTIG!", "falsch": "LEIDER FALSCH"}[verdict])
     return buf
 
 
@@ -149,27 +142,12 @@ class MentalMathApp:
         level, points, streak = 1, 0, 0
         while True:
             task, left, right = new_question(level, self._rng)
-            total = TIME_S[level - 1]
-            start = self._clock()
-            choice, shown = None, None
-            while True:
-                remaining = total - (self._clock() - start)
-                if remaining <= 0:
-                    break
-                frame = question_frame(level, points, task, left, right, remaining, total)
-                if frame != shown:
-                    ctx.display.show_cells(frame)
-                    shown = frame
-                button = ctx.wait_button(timeout=self._frame_s)
-                if button in (BT5, BT6):
-                    choice = left if button == BT5 else right
-                    break
-            if choice is None:
-                verdict = "zeit"
-            elif choice == task.answer:
-                verdict = "richtig"
-            else:
-                verdict = "falsch"
+            ctx.display.show_cells(question_frame(level, points, task, left, right))
+            button = None
+            while button not in (BT5, BT6):
+                button = ctx.wait_button()
+            choice = left if button == BT5 else right
+            verdict = "richtig" if choice == task.answer else "falsch"
             if verdict == "richtig":
                 points += level
                 streak += 1
